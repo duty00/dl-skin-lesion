@@ -17,14 +17,6 @@
 
 > **TL;DR** — Reproducible PyTorch benchmark across **18 controlled runs** for 7-class skin lesion diagnosis on **HAM10000** (`10,015` images, `7,470` lesions) under a strict lesion-grouped split. Replacing cross-entropy with **Logit-Adjusted Focal Loss (`B2`)** boosts Balanced Accuracy by `+5.86%`, while joint end-to-end FiLM gating (`P1`, `+419,911` params) hurts test Macro-F1. Our **Decoupled Uncertainty-Gated Clinical Prior Fusion (`P2: DUG-CPF`, `+2,189` params)** reaches the best 3-seed **Balanced Accuracy (`0.7739 ± 0.0065`)**, steady **Malignant Recall (`0.7342 ± 0.0073`)**, and holds `0.7254 ± 0.0067` Macro-F1 even when 100% of patient metadata is dropped.
 
-## Links
-
-| Resource | Link |
-|---|---|
-| Kaggle Runner Notebook | [notebooks/kaggle_run_ham10000.ipynb](notebooks/kaggle_run_ham10000.ipynb) |
-| Research Paper (Springer LNCS) | [paper/main.tex](paper/main.tex) |
-| Aggregated Results Tables | [reports/summary_tables.md](reports/summary_tables.md) |
-
 ## Course Information
 
 | Item | Details |
@@ -45,7 +37,9 @@
 
 | Name | Student ID | Email |
 |---|---:|---|
-| Duong Le Nhat Duy | 2352171 | duy.tht2012@gmail.com |
+| Dương Lê Nhật Duy | 2352171 | @hcmut.edu.vn |
+| Trần Thiên Lộc    | 2352715 | @hcmut.edu.vn |
+| Đinh Đoàn Vy      | 2353350 | @hcmut.edu.vn |
 
 ## Highlights
 
