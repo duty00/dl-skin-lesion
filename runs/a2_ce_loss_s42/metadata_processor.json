@@ -1,0 +1,27 @@
+{
+  "age_median": 50.0,
+  "age_mean": 51.71195652173913,
+  "age_std": 16.936235747588093,
+  "sex_vocab": [
+    "female",
+    "male",
+    "unknown"
+  ],
+  "loc_vocab": [
+    "abdomen",
+    "acral",
+    "back",
+    "chest",
+    "ear",
+    "face",
+    "foot",
+    "genital",
+    "hand",
+    "lower extremity",
+    "neck",
+    "scalp",
+    "trunk",
+    "unknown",
+    "upper extremity"
+  ]
+}

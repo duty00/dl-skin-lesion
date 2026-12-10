@@ -1,0 +1,134 @@
+{
+  "run_dir": "/kaggle/working/ham10000_project/runs/b3_naive_concat_s42",
+  "split": "val",
+  "checkpoint_epoch": 19,
+  "results_by_missing_rate": {
+    "missing_0.00": {
+      "macro_f1": 0.783746,
+      "balanced_accuracy": 0.820115,
+      "accuracy": 0.852961,
+      "macro_auroc": 0.973706,
+      "ece": 0.091608,
+      "malignant_mean_recall": 0.747395,
+      "per_class": {
+        "akiec": {
+          "precision": 0.559322,
+          "recall": 0.66,
+          "f1": 0.605505,
+          "support": 50
+        },
+        "bcc": {
+          "precision": 0.787234,
+          "recall": 0.91358,
+          "f1": 0.845714,
+          "support": 81
+        },
+        "bkl": {
+          "precision": 0.746575,
+          "recall": 0.685535,
+          "f1": 0.714754,
+          "support": 159
+        },
+        "df": {
+          "precision": 0.761905,
+          "recall": 0.941176,
+          "f1": 0.842105,
+          "support": 17
+        },
+        "mel": {
+          "precision": 0.586735,
+          "recall": 0.668605,
+          "f1": 0.625,
+          "support": 172
+        },
+        "nv": {
+          "precision": 0.948958,
+          "recall": 0.911912,
+          "f1": 0.930066,
+          "support": 999
+        },
+        "vasc": {
+          "precision": 0.888889,
+          "recall": 0.96,
+          "f1": 0.923077,
+          "support": 25
+        }
+      },
+      "confusion_matrix": [
+        [
+          33,
+          3,
+          9,
+          0,
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          74,
+          1,
+          0,
+          0,
+          2,
+          0
+        ],
+        [
+          13,
+          7,
+          109,
+          0,
+          19,
+          11,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          16,
+          1,
+          0,
+          0
+        ],
+        [
+          8,
+          0,
+          12,
+          2,
+          115,
+          35,
+          0
+        ],
+        [
+          1,
+          10,
+          14,
+          3,
+          57,
+          911,
+          3
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          24
+        ]
+      ],
+      "loss": 0.500467
+    }
+  },
+  "efficiency": {
+    "total_params": 27831719,
+    "trainable_params": 27831719,
+    "latency_ms_per_image": 6.177,
+    "peak_vram_mb": 131.94,
+    "device": "Tesla T4",
+    "batch_size": 1,
+    "img_size": 224
+  }
+}

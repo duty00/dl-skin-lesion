@@ -1,0 +1,35 @@
+# Python / Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter / IDE / OS
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Raw HAM10000 Dataset (excluded for size & CC-BY-NC 4.0 redistribution terms; keep data/processed/splits.csv)
+data/HAM10000_*
+data/*.jpg
+data/*.jpeg
+data/*.png
+data/*.csv
+!data/processed/splits.csv
+
+# Heavy Binary Checkpoints & Archives (>100 MB; tracked via external release/Kaggle instructions)
+runs/**/*.pt
+runs/**/*.pth
+*.pt
+*.pth
+*.ckpt
+*.zip
+*.tar.gz

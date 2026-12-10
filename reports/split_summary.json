@@ -1,0 +1,166 @@
+{
+  "seed": 42,
+  "ratios": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "class_to_idx": {
+    "akiec": 0,
+    "bcc": 1,
+    "bkl": 2,
+    "df": 3,
+    "mel": 4,
+    "nv": 5,
+    "vasc": 6
+  },
+  "leakage_check": "PASSED",
+  "total_images": 10015,
+  "total_lesions": 7470,
+  "splits": {
+    "train": {
+      "total_images": 7027,
+      "total_lesions": 5230,
+      "per_class": {
+        "akiec": {
+          "images": 224,
+          "images_pct": 3.19,
+          "lesions": 160,
+          "lesions_pct": 3.06
+        },
+        "bcc": {
+          "images": 356,
+          "images_pct": 5.07,
+          "lesions": 229,
+          "lesions_pct": 4.38
+        },
+        "bkl": {
+          "images": 774,
+          "images_pct": 11.01,
+          "lesions": 509,
+          "lesions_pct": 9.73
+        },
+        "df": {
+          "images": 83,
+          "images_pct": 1.18,
+          "lesions": 51,
+          "lesions_pct": 0.98
+        },
+        "mel": {
+          "images": 777,
+          "images_pct": 11.06,
+          "lesions": 430,
+          "lesions_pct": 8.22
+        },
+        "nv": {
+          "images": 4715,
+          "images_pct": 67.1,
+          "lesions": 3783,
+          "lesions_pct": 72.33
+        },
+        "vasc": {
+          "images": 98,
+          "images_pct": 1.39,
+          "lesions": 68,
+          "lesions_pct": 1.3
+        }
+      }
+    },
+    "val": {
+      "total_images": 1503,
+      "total_lesions": 1120,
+      "per_class": {
+        "akiec": {
+          "images": 50,
+          "images_pct": 3.33,
+          "lesions": 34,
+          "lesions_pct": 3.04
+        },
+        "bcc": {
+          "images": 81,
+          "images_pct": 5.39,
+          "lesions": 49,
+          "lesions_pct": 4.38
+        },
+        "bkl": {
+          "images": 159,
+          "images_pct": 10.58,
+          "lesions": 109,
+          "lesions_pct": 9.73
+        },
+        "df": {
+          "images": 17,
+          "images_pct": 1.13,
+          "lesions": 11,
+          "lesions_pct": 0.98
+        },
+        "mel": {
+          "images": 172,
+          "images_pct": 11.44,
+          "lesions": 92,
+          "lesions_pct": 8.21
+        },
+        "nv": {
+          "images": 999,
+          "images_pct": 66.47,
+          "lesions": 810,
+          "lesions_pct": 72.32
+        },
+        "vasc": {
+          "images": 25,
+          "images_pct": 1.66,
+          "lesions": 15,
+          "lesions_pct": 1.34
+        }
+      }
+    },
+    "test": {
+      "total_images": 1485,
+      "total_lesions": 1120,
+      "per_class": {
+        "akiec": {
+          "images": 53,
+          "images_pct": 3.57,
+          "lesions": 34,
+          "lesions_pct": 3.04
+        },
+        "bcc": {
+          "images": 77,
+          "images_pct": 5.19,
+          "lesions": 49,
+          "lesions_pct": 4.38
+        },
+        "bkl": {
+          "images": 166,
+          "images_pct": 11.18,
+          "lesions": 109,
+          "lesions_pct": 9.73
+        },
+        "df": {
+          "images": 15,
+          "images_pct": 1.01,
+          "lesions": 11,
+          "lesions_pct": 0.98
+        },
+        "mel": {
+          "images": 164,
+          "images_pct": 11.04,
+          "lesions": 92,
+          "lesions_pct": 8.21
+        },
+        "nv": {
+          "images": 991,
+          "images_pct": 66.73,
+          "lesions": 810,
+          "lesions_pct": 72.32
+        },
+        "vasc": {
+          "images": 19,
+          "images_pct": 1.28,
+          "lesions": 15,
+          "lesions_pct": 1.34
+        }
+      }
+    }
+  }
+}

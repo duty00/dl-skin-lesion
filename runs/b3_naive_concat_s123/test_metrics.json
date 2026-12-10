@@ -1,0 +1,488 @@
+{
+  "run_dir": "/kaggle/working/ham10000_project/runs/b3_naive_concat_s123",
+  "split": "test",
+  "checkpoint_epoch": 16,
+  "results_by_missing_rate": {
+    "missing_0.00": {
+      "macro_f1": 0.71808,
+      "balanced_accuracy": 0.753628,
+      "accuracy": 0.848485,
+      "macro_auroc": 0.962457,
+      "ece": 0.081565,
+      "malignant_mean_recall": 0.746756,
+      "per_class": {
+        "akiec": {
+          "precision": 0.617647,
+          "recall": 0.792453,
+          "f1": 0.694215,
+          "support": 53
+        },
+        "bcc": {
+          "precision": 0.747126,
+          "recall": 0.844156,
+          "f1": 0.792683,
+          "support": 77
+        },
+        "bkl": {
+          "precision": 0.772727,
+          "recall": 0.716867,
+          "f1": 0.74375,
+          "support": 166
+        },
+        "df": {
+          "precision": 0.428571,
+          "recall": 0.4,
+          "f1": 0.413793,
+          "support": 15
+        },
+        "mel": {
+          "precision": 0.572254,
+          "recall": 0.603659,
+          "f1": 0.587537,
+          "support": 164
+        },
+        "nv": {
+          "precision": 0.943983,
+          "recall": 0.918264,
+          "f1": 0.930946,
+          "support": 991
+        },
+        "vasc": {
+          "precision": 0.76,
+          "recall": 1.0,
+          "f1": 0.863636,
+          "support": 19
+        }
+      },
+      "confusion_matrix": [
+        [
+          42,
+          4,
+          5,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          3,
+          65,
+          1,
+          3,
+          0,
+          4,
+          1
+        ],
+        [
+          10,
+          5,
+          119,
+          1,
+          18,
+          13,
+          0
+        ],
+        [
+          4,
+          1,
+          1,
+          6,
+          1,
+          2,
+          0
+        ],
+        [
+          5,
+          7,
+          14,
+          1,
+          99,
+          35,
+          3
+        ],
+        [
+          4,
+          5,
+          14,
+          2,
+          54,
+          910,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          19
+        ]
+      ],
+      "loss": 0.470651
+    },
+    "missing_0.25": {
+      "macro_f1": 0.711793,
+      "balanced_accuracy": 0.745923,
+      "accuracy": 0.847138,
+      "macro_auroc": 0.961854,
+      "ece": 0.081159,
+      "malignant_mean_recall": 0.729776,
+      "per_class": {
+        "akiec": {
+          "precision": 0.621212,
+          "recall": 0.773585,
+          "f1": 0.689076,
+          "support": 53
+        },
+        "bcc": {
+          "precision": 0.732558,
+          "recall": 0.818182,
+          "f1": 0.773006,
+          "support": 77
+        },
+        "bkl": {
+          "precision": 0.776316,
+          "recall": 0.710843,
+          "f1": 0.742138,
+          "support": 166
+        },
+        "df": {
+          "precision": 0.428571,
+          "recall": 0.4,
+          "f1": 0.413793,
+          "support": 15
+        },
+        "mel": {
+          "precision": 0.583333,
+          "recall": 0.597561,
+          "f1": 0.590361,
+          "support": 164
+        },
+        "nv": {
+          "precision": 0.938335,
+          "recall": 0.921292,
+          "f1": 0.929735,
+          "support": 991
+        },
+        "vasc": {
+          "precision": 0.730769,
+          "recall": 1.0,
+          "f1": 0.844444,
+          "support": 19
+        }
+      },
+      "confusion_matrix": [
+        [
+          41,
+          4,
+          5,
+          1,
+          1,
+          1,
+          0
+        ],
+        [
+          3,
+          63,
+          1,
+          3,
+          0,
+          5,
+          2
+        ],
+        [
+          10,
+          5,
+          118,
+          1,
+          18,
+          14,
+          0
+        ],
+        [
+          4,
+          1,
+          1,
+          6,
+          1,
+          2,
+          0
+        ],
+        [
+          4,
+          7,
+          13,
+          1,
+          98,
+          38,
+          3
+        ],
+        [
+          4,
+          6,
+          14,
+          2,
+          50,
+          913,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          19
+        ]
+      ],
+      "loss": 0.489065
+    },
+    "missing_0.50": {
+      "macro_f1": 0.710093,
+      "balanced_accuracy": 0.742155,
+      "accuracy": 0.846465,
+      "macro_auroc": 0.961497,
+      "ece": 0.080795,
+      "malignant_mean_recall": 0.721646,
+      "per_class": {
+        "akiec": {
+          "precision": 0.640625,
+          "recall": 0.773585,
+          "f1": 0.700855,
+          "support": 53
+        },
+        "bcc": {
+          "precision": 0.741176,
+          "recall": 0.818182,
+          "f1": 0.777778,
+          "support": 77
+        },
+        "bkl": {
+          "precision": 0.78,
+          "recall": 0.704819,
+          "f1": 0.740506,
+          "support": 166
+        },
+        "df": {
+          "precision": 0.4,
+          "recall": 0.4,
+          "f1": 0.4,
+          "support": 15
+        },
+        "mel": {
+          "precision": 0.583851,
+          "recall": 0.573171,
+          "f1": 0.578462,
+          "support": 164
+        },
+        "nv": {
+          "precision": 0.931911,
+          "recall": 0.925328,
+          "f1": 0.928608,
+          "support": 991
+        },
+        "vasc": {
+          "precision": 0.730769,
+          "recall": 1.0,
+          "f1": 0.844444,
+          "support": 19
+        }
+      },
+      "confusion_matrix": [
+        [
+          41,
+          4,
+          5,
+          1,
+          1,
+          1,
+          0
+        ],
+        [
+          3,
+          63,
+          1,
+          3,
+          0,
+          5,
+          2
+        ],
+        [
+          10,
+          5,
+          117,
+          1,
+          17,
+          16,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          6,
+          1,
+          3,
+          0
+        ],
+        [
+          3,
+          7,
+          13,
+          2,
+          94,
+          42,
+          3
+        ],
+        [
+          4,
+          5,
+          13,
+          2,
+          48,
+          917,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          19
+        ]
+      ],
+      "loss": 0.500454
+    },
+    "missing_1.00": {
+      "macro_f1": 0.699861,
+      "balanced_accuracy": 0.727513,
+      "accuracy": 0.838384,
+      "macro_auroc": 0.961428,
+      "ece": 0.08842,
+      "malignant_mean_recall": 0.700865,
+      "per_class": {
+        "akiec": {
+          "precision": 0.645161,
+          "recall": 0.754717,
+          "f1": 0.695652,
+          "support": 53
+        },
+        "bcc": {
+          "precision": 0.746988,
+          "recall": 0.805195,
+          "f1": 0.775,
+          "support": 77
+        },
+        "bkl": {
+          "precision": 0.780142,
+          "recall": 0.662651,
+          "f1": 0.716612,
+          "support": 166
+        },
+        "df": {
+          "precision": 0.375,
+          "recall": 0.4,
+          "f1": 0.387097,
+          "support": 15
+        },
+        "mel": {
+          "precision": 0.574194,
+          "recall": 0.542683,
+          "f1": 0.557994,
+          "support": 164
+        },
+        "nv": {
+          "precision": 0.917166,
+          "recall": 0.927346,
+          "f1": 0.922228,
+          "support": 991
+        },
+        "vasc": {
+          "precision": 0.730769,
+          "recall": 1.0,
+          "f1": 0.844444,
+          "support": 19
+        }
+      },
+      "confusion_matrix": [
+        [
+          40,
+          4,
+          5,
+          2,
+          1,
+          1,
+          0
+        ],
+        [
+          3,
+          62,
+          1,
+          3,
+          0,
+          6,
+          2
+        ],
+        [
+          9,
+          4,
+          110,
+          1,
+          17,
+          25,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          6,
+          1,
+          3,
+          0
+        ],
+        [
+          3,
+          7,
+          12,
+          2,
+          89,
+          48,
+          3
+        ],
+        [
+          4,
+          5,
+          12,
+          2,
+          47,
+          919,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          19
+        ]
+      ],
+      "loss": 0.527552
+    }
+  },
+  "efficiency": {
+    "total_params": 27831719,
+    "trainable_params": 27831719,
+    "latency_ms_per_image": 6.135,
+    "peak_vram_mb": 131.94,
+    "device": "Tesla T4",
+    "batch_size": 1,
+    "img_size": 224
+  }
+}

@@ -1,0 +1,29 @@
+data:
+  img_size: 224
+
+model:
+  arch: reliability_gated
+  backbone: convnext_tiny
+  num_classes: 7
+  pretrained: true
+  drop_rate: 0.2
+  meta_hidden: 64
+  modality_dropout_p: 0.3
+  use_reliability_gate: true
+  aux_visual_weight: 0.3
+
+loss:
+  name: ce
+  label_smoothing: 0.0
+
+train:
+  epochs: 20
+  batch_size: 16
+  grad_accum_steps: 2
+  lr: 1.0e-4
+  weight_decay: 1.0e-2
+  warmup_epochs: 2
+  patience: 6
+  amp: true
+  seed: 42
+  num_workers: 2

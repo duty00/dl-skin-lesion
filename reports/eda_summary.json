@@ -1,0 +1,184 @@
+{
+  "data_dir": "D:\\DL FINAL\\data",
+  "metadata_csv": "D:\\DL FINAL\\data\\HAM10000_metadata.csv",
+  "metadata": {
+    "total_rows": 10015,
+    "unique_image_ids": 10015,
+    "duplicate_metadata_image_ids": 0,
+    "unique_lesion_ids": 7470,
+    "multi_image_lesions": {
+      "count": 1956,
+      "pct": 26.18,
+      "max_images_per_lesion": 6
+    },
+    "conflicting_lesion_labels": {
+      "count": 0,
+      "examples": {}
+    },
+    "class_distribution_images": {
+      "total": 10015,
+      "classes": [
+        {
+          "label": "nv",
+          "count": 6705,
+          "pct": 66.95
+        },
+        {
+          "label": "mel",
+          "count": 1113,
+          "pct": 11.11
+        },
+        {
+          "label": "bkl",
+          "count": 1099,
+          "pct": 10.97
+        },
+        {
+          "label": "bcc",
+          "count": 514,
+          "pct": 5.13
+        },
+        {
+          "label": "akiec",
+          "count": 327,
+          "pct": 3.27
+        },
+        {
+          "label": "vasc",
+          "count": 142,
+          "pct": 1.42
+        },
+        {
+          "label": "df",
+          "count": 115,
+          "pct": 1.15
+        }
+      ],
+      "imbalance_ratio": 58.3
+    },
+    "class_distribution_lesions": {
+      "total": 7470,
+      "classes": [
+        {
+          "label": "nv",
+          "count": 5403,
+          "pct": 72.33
+        },
+        {
+          "label": "bkl",
+          "count": 727,
+          "pct": 9.73
+        },
+        {
+          "label": "mel",
+          "count": 614,
+          "pct": 8.22
+        },
+        {
+          "label": "bcc",
+          "count": 327,
+          "pct": 4.38
+        },
+        {
+          "label": "akiec",
+          "count": 228,
+          "pct": 3.05
+        },
+        {
+          "label": "vasc",
+          "count": 98,
+          "pct": 1.31
+        },
+        {
+          "label": "df",
+          "count": 73,
+          "pct": 0.98
+        }
+      ],
+      "imbalance_ratio": 74.01
+    },
+    "metadata_completeness": {
+      "age": {
+        "missing_or_unknown": 57,
+        "empty_or_na": 57,
+        "unknown_literal": 0,
+        "pct": 0.57
+      },
+      "sex": {
+        "missing_or_unknown": 57,
+        "empty_or_na": 0,
+        "unknown_literal": 57,
+        "pct": 0.57
+      },
+      "localization": {
+        "missing_or_unknown": 234,
+        "empty_or_na": 0,
+        "unknown_literal": 234,
+        "pct": 2.34
+      },
+      "dx_type": {
+        "missing_or_unknown": 0,
+        "empty_or_na": 0,
+        "unknown_literal": 0,
+        "pct": 0.0
+      }
+    },
+    "dx_type_counts": {
+      "histo": 5340,
+      "follow_up": 3704,
+      "consensus": 902,
+      "confocal": 69
+    },
+    "sex_counts": {
+      "male": 5406,
+      "female": 4552,
+      "unknown": 57
+    },
+    "localization_counts": {
+      "back": 2192,
+      "lower extremity": 2077,
+      "trunk": 1404,
+      "upper extremity": 1118,
+      "abdomen": 1022,
+      "face": 745,
+      "chest": 407,
+      "foot": 319,
+      "unknown": 234,
+      "neck": 168,
+      "scalp": 128,
+      "hand": 90,
+      "ear": 56,
+      "genital": 48,
+      "acral": 7
+    },
+    "age_stats": {
+      "valid_count": 9958,
+      "invalid_count": 0,
+      "min": 0.0,
+      "max": 85.0,
+      "mean": 51.86
+    }
+  },
+  "alignment": {
+    "total_image_files": 10015,
+    "unique_image_stems_on_disk": 10015,
+    "matched_count": 10015,
+    "missing_image_count": 0,
+    "missing_image_examples": [],
+    "orphan_image_count": 0,
+    "orphan_image_examples": [],
+    "duplicate_stem_count": 0,
+    "duplicate_stem_examples": {}
+  },
+  "image_check": {
+    "status": "checked",
+    "checked": 200,
+    "resolutions": {
+      "600x450": 200
+    },
+    "modes": {
+      "RGB": 200
+    },
+    "read_errors": []
+  }
+}
