@@ -1,280 +1,549 @@
 \documentclass[runningheads]{llncs}
 
+\usepackage[T1]{fontenc}
 \usepackage{graphicx}
+\DeclareGraphicsExtensions{.jpg,.png,.pdf}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{multirow}
+\usepackage{array}
 \usepackage{xcolor}
+\usepackage{cite}
 \usepackage{url}
-\usepackage{hyperref}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+\renewcommand\UrlFont{\color{blue}\rmfamily\itshape}
+\emergencystretch=2em
 
 \begin{document}
 
-\title{Decoupled Uncertainty-Gated Clinical Prior Fusion for Imbalanced Skin Lesion Classification}
+\title{Decoupled Uncertainty-Gated Clinical Prior Fusion for Long-Tail Dermoscopic Skin Lesion Classification}
 \titlerunning{Decoupled Uncertainty-Gated Clinical Prior Fusion}
 
-\author{Duong Le Nhat Duy\thanks{CO3133 Deep Learning and Applications Project. Student ID: 2352171.}}
-\authorrunning{D. L. N. Duy}
+\author{Duong Le Nhat Duy\thanks{CO3133 Deep Learning and Applications Project. Student IDs: 2352171 (D.\,L.\,N.\,Duy), 2352715 (T.\,T.\,Loc), and 2353350 (D.\,D.\,Vy). Code: \url{https://github.com/duty00/dl-skin-lesion}.} \and Tran Thien Loc \and Dinh Doan Vy}
+\authorrunning{D. L. N. Duy et al.}
+
 \institute{Faculty of Computer Science and Engineering,\\
-Ho Chi Minh City University of Technology (HCMUT)\\
-\email{duy.tht2012@gmail.com}\\
-\url{https://github.com/duty00/dl-skin-lesion}}
+Ho Chi Minh City University of Technology (HCMUT), VNU-HCM,\\
+Ho Chi Minh City, Vietnam}
 
 \maketitle
 
 \begin{abstract}
-Skin lesion classification from dermoscopy images faces four practical difficulties: heavy class imbalance, duplicate views of the same lesion across splits, visual overlap between benign and malignant lesions, and incomplete patient metadata at test time. Auditing HAM10000 (10,015 images from 7,470 unique lesions) shows that 26.18\% of lesions have multiple photographs and class counts vary by 58.3$\times$ at the image level (74.01$\times$ by lesion). Across 18 controlled runs over three seeds under a strict lesion-grouped split, replacing cross-entropy with a Logit-Adjusted Focal Loss ($\tau=1.0, \gamma=1.5$) raises Balanced Accuracy by +5.86\% and cuts Expected Calibration Error from 0.1335 to 0.0871. At the same time, joint end-to-end multimodal fusion, both simple concatenation and a 768-dimensional gated FiLM layer (+419,911 parameters), degrades test Macro-F1 by disturbing pretrained ConvNeXt-Tiny features. We address this with \textbf{Decoupled Uncertainty-Gated Clinical Prior Fusion (DUG-CPF)}, which trains separate visual and clinical-prior branches with independent best-epoch selection and calibrates a 6-parameter gate on validation logits with an exact fallback when metadata is missing. Adding just 2,189 parameters, DUG-CPF reaches the best 3-seed Balanced Accuracy ($0.7739 \pm 0.0065$, 5.6$\times$ lower variance than the visual-only model), raises Malignant Recall to $0.7342 \pm 0.0073$ (+4.66\% over cross-entropy), stays stable under 100\% missing metadata ($0.7254 \pm 0.0067$ Macro-F1) and synthetic hair/vignette noise, and produces interpretable Grad-CAM rescues on ambiguous melanoma.
-\keywords{Skin lesion classification \and Long-tail learning \and Multimodal fusion \and Uncertainty gating \and Leakage-free evaluation \and HAM10000}
+Automated skin lesion triage from dermoscopy images faces four challenges: severe class imbalance, multi-view lesion leakage, cross-modal interference on moderate-sized cohorts, and incomplete patient metadata at inference. Auditing HAM10000 (10,015 images across 7,470 unique lesions) confirms that 26.18\% of lesions have multiple views and class counts vary by 58.3$\times$ at the image level (74.01$\times$ by lesion). Across 18 controlled runs over three seeds under a strict lesion-grouped split, Logit-Adjusted Focal Loss ($\tau = 1.0$, $\gamma = 1.5$) improves Balanced Accuracy by +5.86 percentage points and lowers Expected Calibration Error from 0.1335 to 0.0871. However, joint end-to-end multimodal training---via feature concatenation or a 768-dimensional FiLM gate (+419,911 parameters)---disturbs pretrained \texttt{ConvNeXt-Tiny} features and degrades test Macro-F1. We propose \textbf{Decoupled Uncertainty-Gated Clinical Prior Fusion (DUG-CPF)}, which optimizes visual and clinical-prior branches separately with independent best-epoch selection and calibrates a 6-parameter gate on validation logits with exact fallback when metadata is absent. Adding only 2,189 parameters (0.008\% overhead), DUG-CPF reaches the best 3-seed Balanced Accuracy ($0.7739 \pm 0.0065$, 5.6$\times$ lower variance than image-only long-tail training), raises Malignant Recall to $0.7342 \pm 0.0073$, holds $0.7254 \pm 0.0067$ Macro-F1 under 100\% missing metadata, maintains top Balanced Accuracy under synthetic hair and vignette artifacts, and produces clinically grounded Grad-CAM rescues on ambiguous melanoma.
+
+\keywords{Skin lesion classification \and Long-tail learning \and Multimodal fusion \and Uncertainty gating \and Leakage-free evaluation \and Dermoscopy.}
 \end{abstract}
 
-\section{Introduction and Contributions}
+% ======================================================================
+\section{Introduction}
+% ======================================================================
 
-Dermoscopy helps clinicians catch malignant skin lesions early, especially melanoma (\texttt{mel}), basal cell carcinoma (\texttt{bcc}), and actinic keratoses (\texttt{akiec})~\cite{tschandl2018ham10000,codella2019isic2018}. Modern convolutional backbones such as ConvNeXt~\cite{liu2022convnext} perform well on benchmark datasets, yet four practical issues often undermine clinical evaluation:
+Early visual detection of malignant cutaneous lesions---particularly melanoma (\textit{mel}), basal cell carcinoma (\textit{bcc}), and actinic keratoses or intraepithelial carcinoma (\textit{akiec})---is critical for dermatological triage and patient survival~\cite{tschandl2018ham10000,codella2019isic2018}. Following landmark demonstrations of dermatologist-level convolutional neural networks (CNNs)~\cite{esteva2017dermatologist}, modern architectures such as ConvNeXt~\cite{liu2022convnext} achieve strong discrimination on curated dermoscopic benchmarks. Nevertheless, deploying such models in realistic screening workflows exposes four methodological and practical vulnerabilities that frequently distort reported performance:
 
 \begin{enumerate}
-    \item \textbf{Class imbalance.} In HAM10000~\cite{tschandl2018ham10000}, benign nevi (\texttt{nv}) make up 66.95\% of images (72.33\% of lesions), outnumbering dermatofibroma (\texttt{df}) by 58.3$\times$ at the image level (74.01$\times$ by lesion). Standard cross-entropy favors overall accuracy at the expense of rare malignant classes.
-    \item \textbf{Multi-image lesion leakage.} Direct inspection shows that 1,956 of 7,470 unique lesions (26.18\%, up to 6 views per lesion) appear multiple times. Splitting randomly by image leaks near-duplicate lesion views between training and test sets.
-    \item \textbf{Joint fusion overfitting.} Clinicians read patient age, sex, and anatomical site together with visual features~\cite{pacheco2021metablock,gessert2020isic}. In our experiments, however, training a randomly initialized FiLM gate~\cite{perez2018film} (+419,911 parameters) jointly on 5,230 training lesions disturbed pretrained ConvNeXt-Tiny weights and lowered test Macro-F1 below an image-only long-tail baseline.
-    \item \textbf{Missing metadata at inference.} Patient records often contain missing or \texttt{unknown} fields (2.34\% unknown localization in HAM10000) and can be unavailable during screening.
+    \item \textbf{Severe long-tail class imbalance.} In the HAM10000 benchmark~\cite{tschandl2018ham10000}, benign melanocytic nevi (\textit{nv}) account for 66.95\% of images and 72.33\% of unique lesions, outnumbering dermatofibroma (\textit{df}) by 58.3$\times$ at the image level and 74.01$\times$ at the lesion level. Models optimized with standard cross-entropy achieve superficially high overall accuracy by favoring majority classes while exhibiting poor sensitivity on clinically dangerous minority malignancies such as \textit{mel} and \textit{akiec}.
+    \item \textbf{Multi-image lesion leakage.} Systematic inspection of clinical metadata shows that 1,956 out of 7,470 unique lesions in HAM10000 (26.18\%) appear across two to six photographs captured from slightly varying angles or magnifications. Splitting datasets randomly at the image level allows near-duplicate dermoscopic views of the same lesion to straddle training and test partitions, inflating test performance through memorization rather than disease generalization~\cite{cassidy2022analysis}.
+    \item \textbf{Multimodal optimization interference.} During clinical examination, dermatologists interpret lesion morphology alongside patient demographics and anatomical site~\cite{rotemberg2021isic2020,pacheco2021metablock}. However, on cohorts of moderate sample size (5,230 training lesions in HAM10000), clinical metadata such as age, sex, and body site carries far lower standalone signal than high-resolution dermoscopy. As we demonstrate empirically, training randomly initialized joint fusion layers end-to-end with a pretrained visual backbone introduces early gradient noise~\cite{wang2020multimodal} and increases validation-to-test overfitting, degrading test Macro-F1 below an image-only long-tail baseline.
+    \item \textbf{Incomplete patient metadata at inference.} Clinical records are routinely incomplete: even in the curated HAM10000 archive, 2.34\% of anatomical localizations and 0.57\% of age and sex entries are recorded as missing or \texttt{unknown}, while opportunistic teledermatology screening frequently lacks structured demographic context altogether. Fusion architectures that rely unconditionally on concatenated metadata embeddings suffer sharp drops in malignant sensitivity when tabular fields are absent.
 \end{enumerate}
 
-\textbf{Research question and hypotheses.} Under the same \texttt{ConvNeXt-Tiny} backbone, training schedule, and lesion-grouped split, can a decoupled, uncertainty-gated clinical prior trained with a logit-adjusted focal loss improve Balanced Accuracy, Malignant Recall, and cross-seed stability over image-only and joint-fusion baselines (\textbf{H1}), while remaining unaffected when metadata is partially or wholly missing at test time (\textbf{H2})?
-
-\textbf{Contributions.} All code and scripts are available at \url{https://github.com/duty00/dl-skin-lesion}. In this project, we:
+\subsubsection{Research Questions and Hypotheses.}
+To investigate these challenges systematically under a fixed backbone (\texttt{ConvNeXt-Tiny}), training budget, and leakage-free evaluation protocol, this work addresses three concrete research questions:
 \begin{itemize}
-    \item Build a lesion-grouped 70/15/15 HAM10000 benchmark with train-only metadata scaling and run 18 controlled experiments across three seeds, three ablations, four missing-metadata rates, and four synthetic image corruptions.
-    \item Isolate the gain from Logit-Adjusted Focal Loss~\cite{menon2021logit,lin2017focal} (+5.86\% Balanced Accuracy, ECE $0.1335 \rightarrow 0.0871$) and trace why joint FiLM gating (\texttt{P1}) and naive concatenation (\texttt{B3}) overfit from validation to test.
-    \item Propose \texttt{DUG-CPF} (\texttt{P2}), a +2,189-parameter residual logit fusion method with decoupled branch training, independent best-epoch selection, and a 6-parameter validation gate that defaults exactly to the visual branch when metadata is absent.
-    \item Show higher 3-seed Balanced Accuracy ($0.7739 \pm 0.0065$), lower variance across seeds (5.6$\times$--7.5$\times$ smaller std than image-only LA-Focal), stronger Balanced Accuracy under hair/vignette artifacts, and Grad-CAM~\cite{selvaraju2017gradcam} case evidence where metadata corrects visual misclassifications.
+    \item \textbf{RQ1 (Long-tail objective and calibration):} To what extent does combining class-prior logit adjustment~\cite{menon2021logit} with focal modulation~\cite{lin2017focal} improve minority recall and probability calibration over standard cross-entropy without increasing model capacity?
+    \item \textbf{RQ2 (Joint versus decoupled multimodal fusion):} Why do conventional end-to-end multimodal architectures (feature concatenation and gated Feature-wise Linear Modulation) underperform image-only models on moderate-scale dermoscopy datasets, and can branch decoupling with validation-calibrated uncertainty gating overcome this degradation?
+    \item \textbf{RQ3 (Inference-time robustness):} How resilient is decoupled uncertainty-gated fusion when patient metadata is partially or completely unavailable at test time, as well as under synthetic clinical image corruptions?
 \end{itemize}
 
+These questions motivate two falsifiable hypotheses tested across multi-seed runs and stress evaluations:
+\begin{itemize}
+    \item \textbf{Hypothesis H1:} Under an identical \texttt{ConvNeXt-Tiny} backbone, training budget, and lesion-grouped split, a decoupled, uncertainty-gated clinical prior trained with Logit-Adjusted Focal Loss will improve Balanced Accuracy, Malignant Mean Recall, and cross-seed stability over image-only and joint-fusion baselines while adding negligible parameter overhead.
+    \item \textbf{Hypothesis H2:} By conditioning a scalar residual gate on normalized visual predictive entropy and explicit attribute-presence indicators with an exact zero-metadata boundary condition, the fused predictor will retain identical performance to its calibrated visual branch under 100\% metadata dropout, avoiding the sensitivity collapse observed in joint concatenation models.
+\end{itemize}
+
+\subsubsection{Contributions.}
+All training pipelines, configuration files, and analysis scripts are publicly released for full reproducibility. The specific contributions of this study are fourfold:
+\begin{enumerate}
+    \item \textbf{Leakage-free benchmark and empirical failure diagnosis.} We establish a verified 70\%/15\%/15\% lesion-grouped HAM10000 benchmark with strictly train-fitted metadata preprocessing and execute 18 controlled experiments across three random seeds, component ablations, four metadata dropout levels, and four image corruption conditions. We isolate the substantial gain from Logit-Adjusted Focal Loss (+5.86 percentage points in Balanced Accuracy and Expected Calibration Error reduced from 0.1335 to 0.0871) and diagnose why both naive concatenation and a 419,911-parameter gated FiLM model (\texttt{P1}) suffer validation-to-test generalization gaps.
+    \item \textbf{Decoupled Uncertainty-Gated Clinical Prior Fusion (\texttt{DUG-CPF}).} We introduce \texttt{P2} (\texttt{DUG-CPF}), an interpretable residual logit fusion mechanism requiring only 2,189 added parameters (0.008\% of the backbone). \texttt{DUG-CPF} eliminates cross-modal gradient interference via decoupled branch losses, resolves asynchronous convergence by checkpointing visual and tabular branches at independent optimal epochs ($e_v$ vs.\ $e_m$), and fits a 6-parameter uncertainty gate on validation logits with mathematically guaranteed fallback when metadata is absent.
+    \item \textbf{Multi-seed stability and clinical robustness.} Evaluated over three seeds, \texttt{DUG-CPF} attains the highest Balanced Accuracy ($0.7739 \pm 0.0065$, reducing cross-seed standard deviation by 5.6$\times$ relative to image-only LA-Focal), steady Malignant Mean Recall ($0.7342 \pm 0.0073$, +4.66 points over cross-entropy with 7.5$\times$ lower variance than image-only LA-Focal), zero catastrophic degradation under 100\% missing metadata ($0.7254 \pm 0.0067$ Macro-F1), and the strongest Balanced Accuracy under synthetic hair and vignette artifacts ($0.7309$).
+    \item \textbf{Mechanistic interpretability and honest error analysis.} Through parameter audits across seeds, 10-bin reliability diagrams, and Grad-CAM~\cite{selvaraju2017gradcam} saliency visualizations, we expose both genuine multimodal rescues (e.g., correcting a misclassified melanoma on \texttt{ISIC\_0025891} using age and anatomical context) and remaining failure modes, including gate weight saturation across seeds, visual overconfidence, and immersion-gel artifacts.
+\end{enumerate}
+
+% ======================================================================
 \section{Related Work}
+% ======================================================================
 
-\textbf{Skin lesion classification.} After the ISIC 2018 challenge~\cite{codella2019isic2018} and HAM10000~\cite{tschandl2018ham10000}, CNNs and ConvNeXt backbones~\cite{liu2022convnext} became standard baselines. Earlier studies sometimes split HAM10000 randomly by image rather than \texttt{lesion\_id}, or report raw accuracy skewed by \texttt{nv}. We isolate all images of each lesion within a single split and evaluate class-balanced and calibration metrics.
+\subsection{Dermoscopic Skin Lesion Classification and Evaluation Integrity}
 
-\textbf{Long-tail learning and calibration.} Focal Loss~\cite{lin2017focal} down-weights easy examples, while Logit Adjustment~\cite{menon2021logit} adds a class-prior offset $\tau \log \pi_y$ that is Fisher-consistent for balanced error. Because deep classifiers tend to be overconfident on mistakes~\cite{guo2017calibration}, we pair logit adjustment with focal weighting and measure 15-bin Expected Calibration Error (ECE).
+Deep convolutional networks transformed automated skin lesion screening after Esteva et al.~\cite{esteva2017dermatologist} demonstrated classification accuracy comparable to board-certified dermatologists across large clinical archives. Subsequent community benchmarks led by the International Skin Imaging Collaboration (ISIC), notably HAM10000~\cite{tschandl2018ham10000}, the ISIC 2018 Task 3 challenge~\cite{codella2019isic2018}, and the patient-centric ISIC 2020 dataset~\cite{rotemberg2021isic2020}, catalyzed rapid progress using residual networks~\cite{he2016resnet}, compound-scaled EfficientNets~\cite{tan2019efficientnet}, and modern ConvNeXt architectures~\cite{liu2022convnext}.
 
-\textbf{Image--metadata fusion.} Several dermatology pipelines combine image embeddings with tabular attributes using concatenation~\cite{gessert2020isic}, FiLM conditioning~\cite{perez2018film}, or attention blocks~\cite{pacheco2021metablock}. On datasets of moderate size, we find that end-to-end feature modulation can destabilize pretrained visual representations; separating the two branches and gating residual logits avoids that issue.
+Despite strong leaderboard scores, systematic meta-analyses by Cassidy et al.~\cite{cassidy2022analysis} demonstrated that improper dataset partitioning remains widespread in dermatology AI literature. Because HAM10000 contains duplicate or multiple dermoscopic views for more than one quarter of its lesions, naive random image-level splitting allows nearly identical images of the same lesion to appear in both training and test partitions. Furthermore, evaluating classifiers with raw accuracy masks severe failure on rare cancers whenever benign nevi dominate the test distribution. Following these recommendations, our experimental protocol enforces zero \texttt{lesion\_id} overlap across all splits, excludes post-hoc confirmation tags (\texttt{dx\_type}) from model inputs, and anchors model selection on class-balanced and malignancy-sensitive metrics.
 
+\subsection{Long-Tail Imbalanced Learning and Probability Calibration}
+
+Real-world clinical archives exhibit heavy-tailed label distributions in which common benign findings vastly outnumber rare pathologies. Conventional remedies include cost-sensitive reweighting based on effective sample numbers~\cite{cui2019classbalanced} and focal modulation~\cite{lin2017focal}, which down-weights well-classified majority instances via $(1 - p_y)^\gamma$. While focal weighting improves hard-example focus, it does not directly correct classifier decision boundaries shifted toward head classes. Kang et al.~\cite{kang2020decoupling} observed that decoupling representation learning from classifier re-balancing substantially improves long-tailed recognition, while Menon et al.~\cite{menon2021logit} established that adding a class-prior offset $\tau \log \pi_c$ to training logits yields a Fisher-consistent loss for minimizing balanced error.
+
+Equally important in medical triage is probability calibration: confidence scores should reflect empirical correctness rather than overconfident softmax saturation~\cite{niculescu2005calibration}. Guo et al.~\cite{guo2017calibration} showed that modern high-capacity neural networks are systematically miscalibrated when trained with unweighted cross-entropy, motivating Expected Calibration Error (ECE) diagnostics. Our work pairs prior logit adjustment~\cite{menon2021logit} with focal weighting~\cite{lin2017focal} and quantitatively audits both class-balanced discrimination and 15-bin ECE across all baselines and fusion variants.
+
+\subsection{Multimodal Clinical Fusion and Missing-Modality Robustness}
+
+Combining dermoscopic imagery with structured patient metadata (age, sex, anatomical site) is well motivated clinically and widely explored in ISIC challenge pipelines. Gessert et al.~\cite{gessert2020isic} concatenated image representations extracted from EfficientNet ensembles with dense tabular projections, while Pacheco and Krohling~\cite{pacheco2021metablock} proposed MetaBlock, an attention-style feature modulation module inspired by Feature-wise Linear Modulation (FiLM)~\cite{perez2018film} that scales and shifts intermediate CNN feature maps using metadata embeddings.
+
+However, Wang et al.~\cite{wang2020multimodal} proved more generally that jointly trained multi-modal networks frequently underperform their strongest unimodal branch due to mismatched convergence rates and competing gradient magnitudes across modalities. On datasets where visual cues are dense and tabular priors are noisy or low-dimensional, large randomly initialized conditioning heads can perturb pretrained visual weights early in fine-tuning and overfit spurious demographic correlations. Moreover, feature-level concatenation or multiplicative modulation provides no structural guarantee when metadata is unavailable at inference time. In contrast to joint feature-space conditioning~\cite{pacheco2021metablock,perez2018film,gessert2020isic}, \texttt{DUG-CPF} adopts late decoupled branch optimization, independent branch checkpointing, and residual logit gating conditioned on visual predictive entropy, combining the insight of decoupled training~\cite{kang2020decoupling,wang2020multimodal} with strict missing-modality invariance.
+
+\subsection{Interpretability, Image Corruptions, and Algorithmic Fairness}
+
+High-stakes clinical decision support requires verifying not only average test accuracy, but also visual grounding, resilience to imaging artifacts, and demographic fairness. Class-discriminative saliency methods such as Grad-CAM~\cite{selvaraju2017gradcam} allow researchers to verify whether predictions focus on pigmented lesion structures rather than border artifacts, ruler markings, or immersion-gel bubbles. Robustness evaluations modeled after common-corruption benchmarks~\cite{hendrycks2019robustness} expose brittleness under optical blur, illumination drift, and synthetic hair occlusions common in primary-care dermoscopy. Finally, studies on Fitzpatrick17k~\cite{groh2021fitzpatrick} and Diverse Dermatology Images (DDI)~\cite{daneshjou2022disparities} highlight significant performance disparities when models trained on predominantly light-skinned cohorts are evaluated across diverse skin phototypes. We explicitly integrate corruption stress testing, Grad-CAM audit cases, and transparent demographic scope limitations into our evaluation.
+
+% ======================================================================
 \section{Proposed Method}
+% ======================================================================
 
-Each sample is a tuple $(x, \mathbf{a}, y)$, where $x \in \mathbb{R}^{3 \times 224 \times 224}$ is an RGB dermoscopy image, $\mathbf{a} = (\text{age}, \text{sex}, \text{loc})$ is patient metadata, and $y \in \{0, \dots, 6\}$ indexes the seven classes (\texttt{akiec}, \texttt{bcc}, \texttt{bkl}, \texttt{df}, \texttt{mel}, \texttt{nv}, \texttt{vasc}).
+Consider a multi-class dermoscopic classification dataset $\mathcal{D} = \{(x_i, \mathbf{a}_i, y_i)\}_{i=1}^{N}$, where $x_i \in \mathbb{R}^{3 \times 224 \times 224}$ denotes an RGB dermoscopy image, $\mathbf{a}_i = (\text{age}_i, \text{sex}_i, \text{loc}_i)$ denotes structured clinical attributes available at screening, and $y_i \in \mathcal{Y} = \{0, 1, \dots, C-1\}$ ($C = 7$) indexes the seven diagnostic categories in alphabetical order: \textit{akiec} ($0$), \textit{bcc} ($1$), \textit{bkl} ($2$), \textit{df} ($3$), \textit{mel} ($4$), \textit{nv} ($5$), and \textit{vasc} ($6$). Following clinical dermatology conventions on HAM10000~\cite{tschandl2018ham10000}, we define the malignant and premalignant subset as $\mathcal{C}_{\text{mal}} = \{\text{akiec}, \text{bcc}, \text{mel}\}$.
 
-\subsection{Leakage-Free Metadata Encoding and Long-Tail Loss}
+\subsection{Leakage-Free Metadata Encoding}
 
-All metadata encoders are fit on the training split only. Continuous \texttt{age} is standardized using the training mean and standard deviation (missing values map to $0.0$ plus a missingness indicator). Categorical \texttt{sex} and \texttt{localization} are one-hot encoded using training vocabularies with explicit \texttt{unknown} entries, producing $\mathbf{z}_{\text{meta\_in}} \in \mathbb{R}^{20}$ and a presence mask $\mathbf{m} \in \{0,1\}^3$ for age, sex, and site. We exclude \texttt{dx\_type} (confirmation method such as histopathology or follow-up) because it reflects post-hoc clinical workflow rather than information available at screening.
-
-To handle the 58.3$\times$ class skew, we use \textbf{Logit-Adjusted Focal Loss (LA-Focal)}, which combines prior logit adjustment~\cite{menon2021logit} with focal modulation~\cite{lin2017focal}. Given training priors $\pi_c = N_c / \sum_j N_j$ and logits $z \in \mathbb{R}^7$, adjusted logits $\tilde{z}_c = z_c + \tau \log \pi_c$ ($\tau = 1.0$) give:
+To eliminate any distributional leakage between training, validation, and test partitions, all tabular preprocessing parameters are estimated strictly from the training partition $\mathcal{D}_{\text{train}}$. Let $\mu_{\text{age}}$ and $\sigma_{\text{age}}$ denote the mean and standard deviation of observed patient ages in $\mathcal{D}_{\text{train}}$. For an input record $\mathbf{a} = (\text{age}, \text{sex}, \text{loc})$, we construct a normalized tabular vector $\mathbf{z}_{\text{meta\_in}} \in \mathbb{R}^{20}$ together with an explicit attribute-presence mask $\mathbf{m} = [m_{\text{age}}, m_{\text{sex}}, m_{\text{loc}}]^\top \in \{0, 1\}^3$:
 \begin{equation}
-    \mathcal{L}_{\text{LA-Focal}}(z, y) = \left(1 - p_y(\tilde{z})\right)^{\gamma} \left( -\log p_y(\tilde{z}) \right), \quad p_c(\tilde{z}) = \frac{\exp(\tilde{z}_c)}{\sum_{j=0}^{6} \exp(\tilde{z}_j)},
+    \tilde{a}_{\text{age}} =
+    \begin{cases}
+        \dfrac{\text{age} - \mu_{\text{age}}}{\sigma_{\text{age}} + 10^{-6}}, & \text{if } \text{age} \text{ is observed } (m_{\text{age}} = 1), \\
+        0, & \text{if } \text{age} \text{ is missing } (m_{\text{age}} = 0),
+    \end{cases}
 \end{equation}
-with $\gamma = 1.5$. Subtracting $\tau \log \pi_c$ at inference-equivalent logits forces larger margins on rare classes during training.
+paired with a binary missingness indicator $(1 - m_{\text{age}}) \in \{0, 1\}$. Categorical attributes \texttt{sex} (three categories: \texttt{female}, \texttt{male}, \texttt{unknown}) and \texttt{localization} (fifteen anatomical sites derived from $\mathcal{D}_{\text{train}}$, including an explicit \texttt{unknown} bin) are one-hot encoded into $\mathbb{R}^{3}$ and $\mathbb{R}^{15}$, respectively. Setting $m_{\text{sex}} = 0$ whenever $\text{sex} = \texttt{unknown}$ and $m_{\text{loc}} = 0$ whenever $\text{loc} = \texttt{unknown}$ yields a compact 20-dimensional clinical input $\mathbf{z}_{\text{meta\_in}} \in \mathbb{R}^{20}$ (2 age features + 3 sex features + 15 localization features). Crucially, we exclude the metadata column \texttt{dx\_type} (diagnostic confirmation method: histopathology, follow-up, expert consensus, or confocal microscopy) because confirmation method is assigned retrospectively after clinical decision-making and would constitute target workflow leakage at screening.
+
+\subsection{Logit-Adjusted Focal Loss}
+
+Standard empirical risk minimization with cross-entropy yields decision boundaries skewed toward majority classes under the 58.3$\times$ image imbalance of HAM10000. We adopt \textbf{Logit-Adjusted Focal Loss (LA-Focal)}, uniting prior logit adjustment~\cite{menon2021logit} with focal sample modulation~\cite{lin2017focal}. Let $\pi_c = N_c^{\text{train}} / \sum_{j=0}^{C-1} N_j^{\text{train}}$ denote the empirical training class prior estimated exclusively from $\mathcal{D}_{\text{train}}$, and let $z \in \mathbb{R}^{C}$ denote unadjusted classifier logits. For a temperature-like prior scaling hyperparameter $\tau > 0$ and focusing exponent $\gamma \ge 0$, we form training-adjusted logits $\tilde{z}_c = z_c + \tau \log(\pi_c + 10^{-12})$ and compute:
+\begin{equation}
+    p_c(\tilde{z}) = \frac{\exp(\tilde{z}_c)}{\sum_{j=0}^{C-1} \exp(\tilde{z}_j)}, \qquad
+    \mathcal{L}_{\text{LA-Focal}}(z, y) = \left(1 - p_y(\tilde{z})\right)^{\gamma} \left(-\log p_y(\tilde{z})\right).
+    \label{eq:la_focal}
+\end{equation}
+We fix $\tau = 1.0$ and $\gamma = 1.5$ across all long-tail experiments without per-test tuning. Intuitively, adding $\tau \log \pi_c < 0$ for rare classes during training penalizes rare-class logit under-prediction and forces larger margins $z_y - z_j \ge \tau \log(\pi_j / \pi_y)$ on minority categories, while the focal factor $(1 - p_y(\tilde{z}))^{\gamma}$ concentrates gradient updates on visually ambiguous cases rather than easy nevi~\cite{lin2017focal,menon2021logit}. At inference time, unadjusted logits $z$ directly approximate Bayes-optimal balanced error predictions without requiring post-hoc threshold heuristics.
+
+\subsection{Failure Analysis of Joint End-to-End Gated FiLM Fusion (\texttt{P1})}
+
+Our initial multimodal design, \textbf{Reliability-Gated FiLM Fusion (\texttt{P1})}, closely mirrors feature-modulation architectures in dermatology~\cite{pacheco2021metablock,perez2018film} (Fig.~\ref{fig:arch}a). Given pooled visual features $v \in \mathbb{R}^{768}$ from \texttt{ConvNeXt-Tiny}, a metadata encoder maps $(\mathbf{z}_{\text{meta\_in}}, \mathbf{m})$ to a 64-dimensional representation $h_m \in \mathbb{R}^{64}$ and predicts affine FiLM parameters $(\gamma_m, \beta_m) \in \mathbb{R}^{768} \times \mathbb{R}^{768}$, modulating the visual embedding as $v_{\text{FiLM}} = (1 + \gamma_m) \odot v + \beta_m$. A learned 768-dimensional reliability gate $g \in (0, 1)^{768}$ conditioned on visual log-entropy and metadata presence then blends $v$ and $v_{\text{FiLM}}$, regularized during training via Modality Dropout ($p = 0.3$) and an auxiliary visual head ($\lambda_{\text{aux}} = 0.3$).
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\textwidth]{figures/fig0_architecture.png}
-    \caption{Comparison between V1 (\texttt{P1}) and V2 (\texttt{P2}). (a) Joint FiLM gating (+419,911 params) perturbs pretrained visual features and settles around gate values near 0.51. (b) Decoupled \texttt{DUG-CPF} (+2,189 params) optimizes visual and prior branches separately with independent best checkpoints and calibrates a 6-parameter gate on validation logits, falling back exactly to $z_{\text{vis}}$ when $\mathbf{m}=\mathbf{0}$.}
+    \includegraphics[width=\textwidth]{figures/fig0_architecture}
+    \caption{Architectural comparison between our initial joint design (\texttt{P1}) and final proposed method (\texttt{P2: DUG-CPF}). (a) \texttt{P1} injects +419,911 randomly initialized FiLM and 768-dimensional gating parameters directly into the pretrained backbone feature space, inducing cross-modal gradient noise and gate collapse near $\bar{g} \approx 0.51$. (b) \texttt{P2} decouples visual and clinical-prior optimization (+2,189 parameters), checkpoints each branch at its own optimal validation epoch $(e_v, e_m)$, and calibrates a 6-parameter uncertainty gate on validation logits with an exact visual fallback when $\mathbf{m} = \mathbf{0}$.}
     \label{fig:arch}
 \end{figure}
 
-\subsection{From Joint FiLM (\texttt{P1}) to Decoupled Uncertainty Gating (\texttt{P2})}
-
-In our first design (\texttt{P1}, Fig.~\ref{fig:arch}a), a metadata MLP predicts FiLM scale/shift vectors $(\gamma_m, \beta_m)$~\cite{perez2018film} and a 768-dimensional gate $g \in (0,1)^{768}$ over visual embeddings $v \in \mathbb{R}^{768}$, alongside Modality Dropout ($p=0.3$) and an auxiliary visual head. Adding 419,911 parameters in this way caused random metadata gradients to perturb pretrained \texttt{ConvNeXt-Tiny} features early in training, and the 768-d gate stayed near $\bar{g} \approx 0.51$ on all three seeds.
-
-To avoid interfering with visual representations, we separated the two branches in \textbf{Decoupled Uncertainty-Gated Clinical Prior Fusion (\texttt{P2: DUG-CPF})}, illustrated in Fig.~\ref{fig:arch}b:
-
+Empirical evaluation across three seeds exposed three structural defects in \texttt{P1}:
 \begin{enumerate}
-    \item \textbf{Decoupled training.} The visual branch $f_{\text{vis}}(x) \rightarrow z_{\text{vis}} \in \mathbb{R}^7$ (\texttt{ConvNeXt-Tiny}) and a small 2-layer clinical MLP $f_{\text{meta}}(\mathbf{z}_{\text{meta\_in}}, \mathbf{m}) \rightarrow z_{\text{meta}} \in \mathbb{R}^7$ (width 32, dropout 0.4, Modality Dropout $p=0.3$, +2,189 parameters) optimize separate losses:
-    \begin{equation}
-        \mathcal{L}_{\text{decoupled}} = \mathcal{L}_{\text{LA-Focal}}(z_{\text{vis}}, y) + \lambda_m \, \mathcal{L}_{\text{LA-Focal}}(z_{\text{meta}}, y), \quad \lambda_m = 0.5.
-    \end{equation}
-    Because gradients never cross between branches, metadata noise cannot degrade visual features. Since the 27.8M-parameter backbone and 2.2K-parameter MLP peak at different times, we store the best validation-Macro-F1 weights of $f_{\text{vis}}$ (epoch $e_v$) and $f_{\text{meta}}$ (epoch $e_m$) independently.
-
-    \item \textbf{Validation-calibrated uncertainty gate.} For each sample, we compute normalized visual entropy,
-    \begin{equation}
-        u(x) = -\frac{1}{\log 7}\sum_{c=0}^{6} p_c(z_{\text{vis}}) \log \max\left(p_c(z_{\text{vis}}), 10^{-8}\right) \in [0, 1],
-    \end{equation}
-    and gate the metadata residual by $u(x)$ and metadata presence $\mathbf{m}$:
-    \begin{equation}
-        g(u, \mathbf{m}) = \sigma\!\left( w_u \, u(x) + \mathbf{w}_m^\top \mathbf{m} + b \right) \cdot \mathbb{I}\!\left(\sum_{k=1}^{3} m_k > 0\right),
-    \end{equation}
-    \begin{equation}
-        z_{\text{fused}} = z_{\text{vis}} + \alpha \cdot g(u, \mathbf{m}) \cdot z_{\text{meta}}, \qquad \alpha = \sigma(\tilde{\alpha}) \in (0, 1).
-    \end{equation}
-    After restoring $(f_{\text{vis}}^{(e_v)}, f_{\text{meta}}^{(e_m)})$, only the six scalar gate parameters $\{w_u, \mathbf{w}_m \in \mathbb{R}^3, b, \tilde{\alpha}\}$ are fit on validation logits using 300 Adam steps ($\text{lr}=0.05$) minimizing $\mathcal{L}_{\text{LA-Focal}}(z_{\text{fused}}, y_{\text{val}}) + 10^{-3}\tilde{\alpha}^2$. When all metadata is missing ($\mathbf{m} = \mathbf{0}$), the indicator term forces $g = 0$ so $z_{\text{fused}} \equiv z_{\text{vis}}$.
+    \item \textbf{Early representation perturbation.} \texttt{P1} introduces 419,911 randomly initialized parameters interacting multiplicatively with a 27.8M-parameter pretrained visual backbone. Early noisy gradients from the low-signal metadata branch alter well-conditioned \texttt{ConvNeXt-Tiny} features, producing a substantial validation-to-test drop of $0.0657$ Macro-F1 ($0.7833 \rightarrow 0.7177$).
+    \item \textbf{Gate non-specialization.} Rather than dynamically down-weighting unreliable metadata, the 768-dimensional gate converged near a non-committal mean of $\bar{g} \in [0.5064, 0.5144]$ across all three random seeds.
+    \item \textbf{Validation-ablation confirmation.} Removing the 768-dimensional gate in ablation \texttt{A3} actually improved test Macro-F1 from $0.7226$ to $0.7295$ and Balanced Accuracy from $0.7459$ to $0.7677$, confirming that high-dimensional feature gating harmed generalization.
 \end{enumerate}
 
+\subsection{Decoupled Uncertainty-Gated Clinical Prior Fusion (\texttt{P2: DUG-CPF})}
+
+To preserve pretrained visual features while still exploiting patient context when visual evidence is ambiguous, we propose \textbf{Decoupled Uncertainty-Gated Clinical Prior Fusion (\texttt{P2: DUG-CPF})}, depicted in Fig.~\ref{fig:arch}b. \texttt{DUG-CPF} operates in two clean stages: decoupled dual-branch representation learning followed by validation-calibrated scalar logit gating.
+
+\subsubsection{Stage 1: Decoupled Branch Optimization and Asynchronous Checkpointing.}
+We partition the predictor into two completely independent branches that share no intermediate activations or backward gradients:
+\begin{itemize}
+    \item \textbf{Visual branch} $f_{\text{vis}}(x; \theta_v) \rightarrow z_{\text{vis}} \in \mathbb{R}^{7}$: an ImageNet-pretrained \texttt{convnext\_tiny} backbone with global pooling and a linear classification head ($27,825,511$ parameters).
+    \item \textbf{Clinical-prior branch} $f_{\text{meta}}(\mathbf{z}_{\text{meta\_in}}, \mathbf{m}; \theta_m) \rightarrow z_{\text{meta}} \in \mathbb{R}^{7}$: a lightweight two-layer MLP taking the concatenated 23-dimensional vector $[\mathbf{z}_{\text{meta\_in}}; \mathbf{m}] \in \mathbb{R}^{23}$ through Linear($23 \rightarrow 32$) -- LayerNorm -- GELU -- Dropout($0.4$) -- Linear($32 \rightarrow 32$) -- GELU -- Dropout($0.4$) -- Linear($32 \rightarrow 7$), adding only \textbf{2,183} branch parameters plus \textbf{6} scalar gate parameters (\textbf{+2,189 parameters} total, or $+0.0079\%$ overhead). During training, stochastic Modality Dropout ($p = 0.3$) zeros out batches of metadata vectors and masks to regularize the tabular prior.
+\end{itemize}
+Both branches are trained jointly in wall-clock time within a single loop using completely decoupled objectives:
+\begin{equation}
+    \mathcal{L}_{\text{decoupled}}(\theta_v, \theta_m) = \mathcal{L}_{\text{LA-Focal}}(z_{\text{vis}}, y) + \lambda_m \, \mathcal{L}_{\text{LA-Focal}}(z_{\text{meta}}, y), \qquad \lambda_m = 0.5.
+    \label{eq:decoupled_loss}
+\end{equation}
+Because $\partial \mathcal{L}_{\text{LA-Focal}}(z_{\text{vis}}, y) / \partial \theta_m = \mathbf{0}$ and $\partial \mathcal{L}_{\text{LA-Focal}}(z_{\text{meta}}, y) / \partial \theta_v = \mathbf{0}$, metadata noise can never corrupt visual representations. Crucially, the 27.8M-parameter visual encoder and 2.2K-parameter clinical MLP exhibit different convergence dynamics and generalization speeds. Instead of stopping both at a single epoch, we evaluate validation Macro-F1 independently per branch at every epoch and retain separate best checkpoints $(\theta_v^{(e_v)}, \theta_m^{(e_m)})$.
+
+\subsubsection{Stage 2: Validation-Calibrated Uncertainty Gate.}
+After restoring $(\theta_v^{(e_v)}, \theta_m^{(e_m)})$ and caching frozen validation logits $\{z_{\text{vis}}^{(i)}, z_{\text{meta}}^{(i)}\}_{i=1}^{N_{\text{val}}}$, we quantify sample-level visual uncertainty via normalized predictive Shannon entropy:
+\begin{equation}
+    u(x) = -\frac{1}{\log C} \sum_{c=0}^{C-1} p_c(z_{\text{vis}}) \log \max\!\left(p_c(z_{\text{vis}}), 10^{-8}\right) \in [0, 1],
+    \label{eq:entropy}
+\end{equation}
+where $u(x) = 0$ indicates complete visual certainty and $u(x) = 1$ indicates a uniform distribution across all seven diagnoses. We modulate the residual clinical prior via a scalar gate $g(u, \mathbf{m}) \in [0, 1]$ and bounded residual scale $\alpha \in (0, 1)$:
+\begin{equation}
+    g(u, \mathbf{m}) = \sigma\!\left(w_u \, u(x) + \mathbf{w}_m^{\top}\mathbf{m} + b\right) \cdot \mathbb{I}\!\left(\sum_{k=1}^{3} m_k > 0\right),
+    \label{eq:gate}
+\end{equation}
+\begin{equation}
+    z_{\text{fused}} = z_{\text{vis}} + \alpha \cdot g(u, \mathbf{m}) \cdot z_{\text{meta}}, \qquad \alpha = \sigma(\tilde{\alpha}),
+    \label{eq:fused_logits}
+\end{equation}
+where $\sigma(\cdot)$ is the logistic sigmoid and $\mathbb{I}(\cdot)$ is the indicator function. Only the six scalar parameters $\phi = \{w_u \in \mathbb{R}, \mathbf{w}_m \in \mathbb{R}^{3}, b \in \mathbb{R}, \tilde{\alpha} \in \mathbb{R}\}$ are optimized on the cached validation logits via 300 steps of full-batch Adam ($\text{lr} = 0.05$) minimizing regularized Logit-Adjusted Focal Loss:
+\begin{equation}
+    \min_{\phi} \; \frac{1}{N_{\text{val}}} \sum_{i=1}^{N_{\text{val}}} \mathcal{L}_{\text{LA-Focal}}\!\left(z_{\text{fused}}^{(i)}(\phi), y_{\text{val}}^{(i)}\right) + 10^{-3} \, \tilde{\alpha}^{2}.
+    \label{eq:gate_fit}
+\end{equation}
+The penalty $10^{-3}\tilde{\alpha}^2$ biases $\alpha$ away from unconstrained growth while fitting just six scalars on $N_{\text{val}} = 1,503$ validation samples prevents overfitting. Note that the test partition is never touched during either stage.
+
+\begin{proposition}[Exact Zero-Metadata Invariance]
+\label{prop:fallback}
+For any test sample $(x, \mathbf{a})$ whose clinical attributes are completely absent or marked \texttt{unknown} ($\mathbf{m} = \mathbf{0}$), the fused output of \texttt{DUG-CPF} equals its calibrated visual branch identically, $z_{\text{fused}}(x, \mathbf{a}) \equiv z_{\text{vis}}(x)$, regardless of the learned values of $\phi$ and $\theta_m$.
+\end{proposition}
+\begin{proof}
+When $m_1 = m_2 = m_3 = 0$, $\sum_{k=1}^{3} m_k = 0$, so $\mathbb{I}(\sum_{k=1}^{3} m_k > 0) = 0$. By Eq.~\eqref{eq:gate}, $g(u, \mathbf{0}) = 0$, which reduces Eq.~\eqref{eq:fused_logits} directly to $z_{\text{fused}} = z_{\text{vis}} + \alpha \cdot 0 \cdot z_{\text{meta}} = z_{\text{vis}}$. \qed
+\end{proof}
+
+Proposition~\ref{prop:fallback} eliminates the inference-time corruption observed in concatenation models (\texttt{B3}), where replacing missing fields with zeros still propagates a learned bias vector through first-layer weights into joint representations. Algorithm~\ref{alg:dugcpf} summarizes the complete \texttt{DUG-CPF} optimization and inference procedure.
+
+\begin{algorithm}[t]
+\caption{Training and Validation Calibration of DUG-CPF (\texttt{P2})}
+\label{alg:dugcpf}
+\begin{algorithmic}[1]
+\Require Training set $\mathcal{D}_{\text{train}}$, validation set $\mathcal{D}_{\text{val}}$, epochs $E=20$, $\lambda_m=0.5$, dropout $p=0.3$.
+\State Fit metadata scaler $(\mu_{\text{age}}, \sigma_{\text{age}})$ and vocabularies strictly on $\mathcal{D}_{\text{train}}$; compute priors $\pi$.
+\State Initialize $\theta_v$ (ImageNet \texttt{convnext\_tiny}) and $\theta_m$ (2-layer clinical MLP); $F_{\text{vis}}^* \gets -1, F_{\text{meta}}^* \gets -1$.
+\For{$t = 1, \dots, E$}
+    \For{each mini-batch $(x, \mathbf{z}_{\text{meta\_in}}, \mathbf{m}, y) \subset \mathcal{D}_{\text{train}}$}
+        \State Apply Modality Dropout ($p=0.3$) independently per sample to $(\mathbf{z}_{\text{meta\_in}}, \mathbf{m})$.
+        \State Compute $z_{\text{vis}} \gets f_{\text{vis}}(x; \theta_v)$ and $z_{\text{meta}} \gets f_{\text{meta}}(\mathbf{z}_{\text{meta\_in}}, \mathbf{m}; \theta_m)$.
+        \State Update $(\theta_v, \theta_m)$ via AdamW on $\mathcal{L}_{\text{LA-Focal}}(z_{\text{vis}}, y) + \lambda_m \mathcal{L}_{\text{LA-Focal}}(z_{\text{meta}}, y)$.
+    \EndFor
+    \State Evaluate validation Macro-F1 $F_{\text{vis}}^{(t)}$ and $F_{\text{meta}}^{(t)}$ independently on $\mathcal{D}_{\text{val}}$.
+    \If{$F_{\text{vis}}^{(t)} > F_{\text{vis}}^*$} $\theta_v^* \gets \theta_v$, $e_v \gets t$, $F_{\text{vis}}^* \gets F_{\text{vis}}^{(t)}$ \EndIf
+    \If{$F_{\text{meta}}^{(t)} > F_{\text{meta}}^*$} $\theta_m^* \gets \theta_m$, $e_m \gets t$, $F_{\text{meta}}^* \gets F_{\text{meta}}^{(t)}$ \EndIf
+\EndFor
+\State Restore $(\theta_v^*, \theta_m^*)$ and cache frozen validation logits $\{z_{\text{vis}}^{(i)}, z_{\text{meta}}^{(i)}\}$ and $u(x^{(i)})$ on $\mathcal{D}_{\text{val}}$.
+\State Optimize 6 scalars $\phi = \{w_u, \mathbf{w}_m, b, \tilde{\alpha}\}$ for 300 Adam steps ($\text{lr}=0.05$) using Eq.~\eqref{eq:gate_fit}.
+\State \Return Optimal visual branch $\theta_v^*$, clinical-prior branch $\theta_m^*$, and calibrated gate $\phi^*$.
+\end{algorithmic}
+\end{algorithm}
+
+% ======================================================================
 \section{Experimental Setup}
+% ======================================================================
 
-\subsection{Dataset Audit and Lesion-Grouped Split}
+\subsection{Dataset Audit and Lesion-Grouped Partitioning}
 
-We use the full HAM10000 dataset~\cite{tschandl2018ham10000} of 10,015 RGB images ($600 \times 450$) from 7,470 lesions. Integrity checks confirm zero missing images, zero duplicate filenames, and zero label conflicts within any \texttt{lesion\_id}. As shown in Fig.~\ref{fig:eda}, class imbalance is 58.3$\times$ by image (\texttt{nv}: 6,705 vs. \texttt{df}: 115) and 74.01$\times$ by lesion (\texttt{nv}: 5,403 vs. \texttt{df}: 73), and 1,956 lesions (26.18\%) appear 2 to 6 times. Metadata contains 57 missing \texttt{age} values (0.57\%, range 0--85, mean 51.86), 57 \texttt{unknown} \texttt{sex} entries (0.57\%), and 234 \texttt{unknown} \texttt{localization} entries (2.34\%).
+Experiments are conducted on the complete HAM10000 archive~\cite{tschandl2018ham10000} comprising $10,015$ RGB dermoscopy images of resolution $600 \times 450$ pixels spanning $7,470$ unique lesions. Prior to any modeling, an automated integrity script audited every metadata row and image file, confirming zero missing images, zero corrupted files, zero duplicate \texttt{image\_id} identifiers, and zero conflicting diagnoses within any \texttt{lesion\_id}.
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\textwidth]{figures/fig1_eda.png}
-    \caption{HAM10000 dataset audit. (a) Class imbalance across the 7 categories (58.3$\times$ images, 74.01$\times$ lesions; malignant/premalignant classes marked *). (b) Distribution of images per \texttt{lesion\_id}: 26.18\% of lesions have multiple views.}
+    \includegraphics[width=\textwidth]{figures/fig1_eda}
+    \caption{Comprehensive HAM10000 dataset audit. (a) Image-level and unique-lesion class distributions on a logarithmic axis, revealing a 58.3$\times$ image imbalance and 74.01$\times$ lesion imbalance (malignant and premalignant classes denoted by *). (b) Multiplicity distribution of images per \texttt{lesion\_id}: 1,956 lesions (26.18\%) possess two to six views, necessitating strict lesion-grouped partitioning.}
     \label{fig:eda}
 \end{figure}
 
-We build a stratified lesion-grouped 70\% / 15\% / 15\% split (\texttt{seed=42}, Table~\ref{tab:splits}), keeping all images of each \texttt{lesion\_id} in one split (verified to have zero \texttt{lesion\_id} and \texttt{image\_id} overlap). The validation set is used only for checkpoint selection, early stopping, and calibrating the 6 gate parameters in \texttt{P2}; the 1,485-image test set is held out until final evaluation.
+As visualized in Fig.~\ref{fig:eda}, the audit confirms two critical properties motivating our pipeline design. First, class imbalance reaches $58.3\times$ at the image level (\textit{nv}: 6,705 images, 66.95\% vs.\ \textit{df}: 115 images, 1.15\%) and $74.01\times$ at the unique-lesion level (\textit{nv}: 5,403 lesions, 72.33\% vs.\ \textit{df}: 73 lesions, 0.98\%). Second, 1,956 out of 7,470 unique lesions (26.18\%) have multiple images (up to six images per lesion), meaning random image splitting would leak nearly one quarter of lesions across splits. Regarding metadata completeness, \texttt{age} has 57 missing entries (0.57\%, observed range 0.0--85.0 years, mean 51.86), \texttt{sex} has 57 \texttt{unknown} entries (0.57\%, alongside 5,406 \texttt{male} and 4,552 \texttt{female}), and \texttt{localization} has 234 \texttt{unknown} entries (2.34\%) across 15 anatomical regions. Diagnostic confirmation tags (\texttt{dx\_type}) consist of histopathology (5,340), follow-up (3,704), expert consensus (902), and confocal microscopy (69), and are excluded from all model inputs.
 
 \begin{table}[t]
 \centering
-\caption{Lesion-grouped dataset split (\texttt{seed=42}). No \texttt{lesion\_id} or \texttt{image\_id} appears in more than one split.}
+\caption{Stratified lesion-grouped 70\% / 15\% / 15\% partition of HAM10000 (\texttt{seed=42}). Counts are reported as images (unique lesions). Verified zero \texttt{lesion\_id} and \texttt{image\_id} overlap across all three partitions.}
 \label{tab:splits}
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{lrrrrrrrr}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
 \toprule
-Split & Total Imgs & Total Lesions & \texttt{akiec} & \texttt{bcc} & \texttt{bkl} & \texttt{df} & \texttt{mel} & \texttt{nv} / \texttt{vasc} \\
+Split & Total & \textit{akiec}* & \textit{bcc}* & \textit{bkl} & \textit{df} & \textit{mel}* & \textit{nv} & \textit{vasc} \\
 \midrule
-Train (70.0\%) & 7,027 & 5,230 & 224 & 356 & 774 & 83 & 777 & 4,715 / 98 \\
-Val (15.0\%)   & 1,503 & 1,120 & 50  & 81  & 159 & 17 & 172 & 999 / 25 \\
-Test (14.8\%)  & 1,485 & 1,120 & 53  & 77  & 166 & 15 & 164 & 991 / 19 \\
+Train (70.2\%) & 7,027 (5,230) & 224 (160) & 356 (229) & 774 (509) & 83 (51) & 777 (430) & 4,715 (3,783) & 98 (68) \\
+Val (15.0\%)   & 1,503 (1,120) & 50 (34)   & 81 (49)   & 159 (109) & 17 (11) & 172 (92)  & 999 (810)     & 25 (15) \\
+Test (14.8\%)  & 1,485 (1,120) & 53 (34)   & 77 (49)   & 166 (109) & 15 (11) & 164 (92)  & 991 (810)     & 19 (15) \\
+\midrule
+Total (100\%)  & 10,015 (7,470)& 327 (228) & 514 (327) & 1,099 (727)& 115 (73)& 1,113 (614)& 6,705 (5,403) & 142 (98) \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-\subsection{Training Protocol, Baselines, and Metrics}
+We construct a deterministic, class-stratified, \texttt{lesion\_id}-grouped 70\% / 15\% / 15\% partition (\texttt{seed=42}), summarized in Table~\ref{tab:splits}. Automated cross-split verification confirms exact disjointness across training (7,027 images / 5,230 lesions), validation (1,503 images / 1,120 lesions), and held-out test (1,485 images / 1,120 lesions). The validation split is reserved solely for checkpoint selection, early stopping, and calibrating the six gate parameters of \texttt{P2}; the 1,485-image test partition remains untouched until final evaluation.
 
-All models use an ImageNet-pretrained \texttt{convnext\_tiny} backbone~\cite{liu2022convnext,wightman2019timm} at $224 \times 224$ resolution, trained for 20 epochs with AdamW~\cite{loshchilov2019adamw} ($\text{lr}=10^{-4}$, weight decay $10^{-2}$), 2-epoch linear warmup + cosine decay, effective batch size 32, AMP FP16, gradient norm clipping at 1.0, early stopping patience 6 on \texttt{val\_macro\_f1}, and identical train augmentations (horizontal/vertical flips, $\pm 20^\circ$ rotation, mild color jitter). Full runs used Kaggle Tesla T4 GPUs; unit checks, checkpoint loading checks, and image-corruption tests ran on a local RTX 2050 4\,GB GPU. We compare:
+\subsection{Experimental Matrix and Training Protocol}
+
+All experiments standardize on the ImageNet-pretrained \texttt{convnext\_tiny} backbone from \texttt{timm}~\cite{liu2022convnext,wightman2019timm} at $224 \times 224$ input resolution with ImageNet channel normalization. During training, all models receive identical spatial and photometric augmentations: random horizontal and vertical flips ($p = 0.5$), random affine rotation ($\pm 20^\circ$), and mild brightness/contrast/saturation/hue jitter. Optimization uses AdamW~\cite{loshchilov2019adamw} ($\text{lr} = 10^{-4}$, weight decay $10^{-2}$), a 2-epoch linear warmup followed by cosine annealing over 20 epochs, effective batch size 32 (batch size 16 with 2 gradient accumulation steps), automatic mixed precision (FP16), gradient-norm clipping at 1.0, and early stopping with patience 6 monitoring validation Macro-F1. All 18 primary training and standard evaluation runs executed on Kaggle Tesla T4 GPUs (\texttt{Python 3.13.16}, \texttt{PyTorch 2.11.0+cu130}, \texttt{timm 1.0.30}); post-hoc sanity verification, synthetic corruption suites, and Grad-CAM analyses executed locally on an NVIDIA GeForce RTX 2050 4\,GB GPU (\texttt{Python 3.11.9}, \texttt{PyTorch 2.6.0+cu124}, \texttt{timm 1.0.31}) with identical test splits and metrics.
+
+\begin{table}[t]
+\centering
+\caption{Complete 18-run experimental matrix. All configurations share the identical \texttt{convnext\_tiny} backbone, 20-epoch schedule, and lesion-grouped split.}
+\label{tab:matrix}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llllrrcl}
+\toprule
+ID & Method Variant & Loss Function & Fusion Mechanism & +Params & Total Params & Seeds & Target Analysis \\
+\midrule
+\textbf{B1} & ImageOnly + CE & Cross-Entropy & None (Visual-only) & 0 & 27,825,511 & 42, 123, 2026 & Unmodified base (RQ1) \\
+\textbf{B2} & ImageOnly + LAF & LA-Focal & None (Visual-only) & 0 & 27,825,511 & 42, 123, 2026 & Long-tail isolation (RQ1) \\
+\textbf{B3} & NaiveConcat + LAF & LA-Focal & Feature concat (768+64) & 6,208 & 27,831,719 & 42, 123, 2026 & Joint fusion baseline (RQ2, RQ3) \\
+\textbf{P1} & ReliabilityGated V1 & LA-Focal & Joint FiLM + 768-d gate & 419,911 & 28,245,422 & 42, 123, 2026 & Initial V1 design (RQ2, RQ3) \\
+\textbf{A1} & P1 w/o ModDrop & LA-Focal & Joint FiLM ($p_{\text{drop}}=0$) & 419,911 & 28,245,422 & 42 & Modality dropout ablation \\
+\textbf{A2} & P1 w/ CE Loss & Cross-Entropy & Joint FiLM + 768-d gate & 419,911 & 28,245,422 & 42 & Objective ablation on V1 \\
+\textbf{A3} & P1 w/o 768-d Gate & LA-Focal & Joint FiLM (fixed $g=1$) & 111,175 & 27,936,686 & 42 & Feature-gate ablation \\
+\textbf{P2} & \textbf{DUG-CPF (Ours)} & \textbf{Decoupled LAF} & \textbf{Residual logit + 6-param gate} & \textbf{2,189} & \textbf{27,827,700} & \textbf{42, 123, 2026} & \textbf{Proposed V2 (H1, H2)} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+As detailed in Table~\ref{tab:matrix}, we compare five core architectures across three random seeds (42, 123, 2026) alongside three component ablations (\texttt{A1}--\texttt{A3}) at seed 42, totaling 18 complete training runs.
+
+\subsection{Evaluation Metrics, Blind Spots, and Efficiency Profiling}
+
+Because \textit{nv} comprises 66.73\% of the test partition (991 of 1,485 images), overall accuracy alone can mask severe failure on rare malignancies. We therefore designate \textbf{Macro-F1} and \textbf{Balanced Accuracy} as primary metrics, supplemented by clinical safety, ranking, calibration, and efficiency diagnostics:
 \begin{itemize}
-    \item \textbf{B1} (\texttt{ImageOnly + CE}): Unmodified \texttt{ConvNeXt-Tiny} trained with cross-entropy.
-    \item \textbf{B2} (\texttt{ImageOnly + LA-Focal}): \texttt{ConvNeXt-Tiny} trained with Logit-Adjusted Focal Loss.
-    \item \textbf{B3} (\texttt{NaiveConcat + LA-Focal}): Concatenation of 768-d image features and a 64-d metadata MLP.
-    \item \textbf{P1} (\texttt{ReliabilityGated V1}) and ablations \textbf{A1} (no Modality Dropout), \textbf{A2} (CE loss), \textbf{A3} (no gate).
-    \item \textbf{P2} (\texttt{Decoupled UGF}, ours): Decoupled dual-branch model with the 6-parameter validation gate.
+    \item \textbf{Macro-F1} ($\uparrow$): unweighted arithmetic mean of per-class $F_1^{(c)} = \frac{2\,\text{TP}_c}{2\,\text{TP}_c + \text{FP}_c + \text{FN}_c}$ across all seven categories.
+    \item \textbf{Balanced Accuracy} ($\uparrow$): unweighted mean of per-class recalls (true-positive rates), $\frac{1}{C}\sum_{c=0}^{C-1} \text{Recall}_c$, directly measuring balanced sensitivity under long-tail skew.
+    \item \textbf{Malignant Mean Recall} ($\uparrow$): unweighted average recall specifically over the malignant and premalignant classes $\mathcal{C}_{\text{mal}} = \{\text{akiec}, \text{bcc}, \text{mel}\}$, capturing clinical false-negative triage risk.
+    \item \textbf{Macro OvR AUROC} ($\uparrow$): unweighted one-vs-rest Area Under the ROC Curve across all classes, measuring threshold-free ranking discrimination.
+    \item \textbf{15-bin Expected Calibration Error (ECE)} ($\downarrow$): weighted average gap $|\text{acc}(B_k) - \text{conf}(B_k)|$ across 15 equal-width probability confidence bins~\cite{guo2017calibration}, assessing whether confidence reflects empirical correctness.
 \end{itemize}
 
-\textbf{Metrics and limitations.} We report \textbf{Macro-F1} and \textbf{Balanced Accuracy} as primary metrics because raw accuracy is dominated by the 66.7\% \texttt{nv} test share. Supporting metrics are \textbf{Malignant Mean Recall} (average recall across \texttt{akiec}, \texttt{bcc}, \texttt{mel}), macro OvR \textbf{AUROC}, 15-bin \textbf{ECE}~\cite{guo2017calibration}, parameter count, and T4 single-image inference latency ($\text{batch size}=1$). One limitation of Macro-F1 is that it weights all seven classes equally and ignores clinical error costs (missing melanoma is far worse than confusing \texttt{bkl} and \texttt{nv}), which is why we also track Malignant Recall and per-class confusion matrices.
+\subsubsection{What Metrics Overlook.}
+Each aggregate metric exhibits distinct blind spots. Macro-F1 assigns equal importance to benign dermatofibroma (\textit{df}) and lethal melanoma (\textit{mel}), ignoring asymmetric clinical error costs (confusing \textit{mel} as \textit{nv} is far more dangerous than confusing \textit{bkl} as \textit{nv}). Conversely, Balanced Accuracy measures recall without penalizing false-positive over-referral rates, while high Macro AUROC can conceal poor argmax calibration when class priors shift. Reporting Macro-F1, Balanced Accuracy, Malignant Mean Recall, 15-bin ECE, and full per-class confusion matrices together avoids single-metric distortion.
 
+\subsubsection{Efficiency Profiling Protocol.}
+Parameter counts (trainable plus total), single-image forward inference latency (milliseconds per image, $\text{batch size} = 1$, $224 \times 224$ FP16 evaluation over 50 timed warm iterations), and peak CUDA memory allocation (MB) are measured identically across all runs on the target Tesla T4 GPU.
+
+% ======================================================================
 \section{Results and Analysis}
+% ======================================================================
 
-\subsection{3-Seed Comparison and Hypothesis Check}
+\subsection{Three-Seed Benchmark and Generalization Dynamics}
 
-Table~\ref{tab:main} gives test results across three random seeds (`42`, `123`, `2026`):
+Table~\ref{tab:main} reports the 3-seed test performance across the five main architectures evaluated on the held-out lesion-grouped HAM10000 test set ($N = 1,485$). All five methods achieve strong threshold-free ranking discrimination with 3-seed Macro OvR AUROC values between 0.9573 and 0.9668, yet diverge sharply on calibrated multi-class decision quality, minority sensitivity, and cross-seed stability.
+
+\begin{table}[t]
+\centering
+\caption{Main 3-seed test benchmark on the lesion-grouped HAM10000 test set ($N = 1,485$; seeds 42, 123, 2026; reported as $\text{mean} \pm \text{std}$). Arrows indicate whether higher ($\uparrow$) or lower ($\downarrow$) is better. Bold marks the best value per column.}
+\label{tab:main}
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Model & +Params & Macro-F1 ($\uparrow$) & Bal.\ Acc.\ ($\uparrow$) & Mal.\ Recall ($\uparrow$) & AUROC ($\uparrow$) & ECE ($\downarrow$) & Acc.\ ($\uparrow$) & Lat.\ (ms) & VRAM (MB) \\
+\midrule
+\textbf{B1} (Image+CE) & 0 & $0.7290_{\pm.0101}$ & $0.7127_{\pm.0160}$ & $0.6876_{\pm.0086}$ & $0.9658_{\pm.0014}$ & $0.1335_{\pm.0043}$ & $\mathbf{0.8487}_{\pm.0038}$ & \textbf{6.07--6.14} & \textbf{131.92} \\
+\textbf{B2} (Image+LAF) & 0 & $\mathbf{0.7406}_{\pm.0301}$ & $0.7713_{\pm.0367}$ & $0.7120_{\pm.0546}$ & $0.9602_{\pm.0068}$ & $\mathbf{0.0871}_{\pm.0047}$ & $0.8433_{\pm.0101}$ & 6.34--6.74 & \textbf{131.92} \\
+\textbf{B3} (Concat+LAF) & 6,208 & $0.7235_{\pm.0180}$ & $0.7582_{\pm.0217}$ & $\mathbf{0.7397}_{\pm.0136}$ & $\mathbf{0.9668}_{\pm.0038}$ & $0.0920_{\pm.0125}$ & $0.8409_{\pm.0077}$ & 6.14--6.34 & 131.94 \\
+\textbf{P1} (Gated V1) & 419,911 & $0.7177_{\pm.0043}$ & $0.7443_{\pm.0046}$ & $0.6974_{\pm.0262}$ & $0.9625_{\pm.0089}$ & $0.1009_{\pm.0085}$ & $0.8395_{\pm.0084}$ & 6.41--6.68 & 133.52 \\
+\textbf{P2} (\textbf{DUG-CPF}) & 2,189 & $0.7269_{\pm.0131}$ & $\mathbf{0.7739}_{\pm.0065}$ & $0.7342_{\pm.0073}$ & $0.9573_{\pm.0087}$ & $0.0946_{\pm.0083}$ & $0.8357_{\pm.0031}$ & 6.53--6.88 & 131.93 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Three key empirical conclusions emerge from Table~\ref{tab:main} and Fig.~\ref{fig:dynamics}:
 \begin{enumerate}
-    \item \textbf{LA-Focal improves rare-class recall and calibration.} Switching from \texttt{B1} (CE) to \texttt{B2} (LA-Focal) increases Balanced Accuracy by +5.86\% ($0.7127 \rightarrow 0.7713$), Malignant Recall by +2.44\%, and lowers ECE from $0.1335$ to $0.0871$ with no extra parameters. However, \texttt{B2} varies widely across seeds ($\text{std}=0.0301$ Macro-F1, $0.0546$ Malignant Recall; seed `2026` drops to $0.7058$ Macro-F1 and $0.6506$ Malignant Recall).
-    \item \textbf{Joint fusion (\texttt{B3}, \texttt{P1}) lowers Macro-F1.} Both \texttt{B3} ($0.7235$) and \texttt{P1} ($0.7177$) score below \texttt{B2} ($0.7406$) and \texttt{B1} ($0.7290$) on Macro-F1, showing larger validation-to-test drops (6.1--6.8 points vs. 3.5--5.4 points for \texttt{B2}).
-    \item \textbf{\texttt{P2} achieves the best Balanced Accuracy and cross-seed stability (\textbf{H1}).} With +2,189 added parameters (6.53--6.88\,ms/img latency, 131.93\,MB peak VRAM), \texttt{P2} reaches the highest Balanced Accuracy ($0.7739 \pm 0.0065$, 5.6$\times$ lower std than \texttt{B2}) and steady Malignant Recall ($0.7342 \pm 0.0073$, +4.66\% over \texttt{B1} and +2.22\% over \texttt{B2} with 7.5$\times$ lower std). While \texttt{B2} keeps a higher 3-seed mean Macro-F1 ($0.7406$ vs. $0.7269$), \texttt{P2} avoids \texttt{B2}'s bad-seed drop on malignant sensitivity.
+    \item \textbf{Answer to RQ1 (Logit-Adjusted Focal Loss transforms minority recall and calibration).} Moving from \texttt{B1} (Cross-Entropy) to \texttt{B2} (LA-Focal) with zero parameter overhead elevates Balanced Accuracy by \textbf{+5.86 percentage points} ($0.7127 \rightarrow 0.7713$), raises Malignant Recall by +2.44 percentage points ($0.6876 \rightarrow 0.7120$), and slashes 15-bin ECE by 34.8\% ($0.1335 \rightarrow 0.0871$). Crucially, however, \texttt{B2} suffers severe optimization instability across random seeds: its Macro-F1 standard deviation jumps 3.0$\times$ ($0.0301$ vs.\ $0.0101$ for \texttt{B1}), and its Malignant Recall standard deviation surges to $0.0546$ (seed 2026 collapses to $0.7058$ Macro-F1 and $0.6506$ Malignant Recall, worse than \texttt{B1}).
+    \item \textbf{Answer to RQ2 (Joint fusion degrades Macro-F1 via larger generalization gaps).} Both joint multimodal baselines underperform \texttt{B2} and even \texttt{B1} on 3-seed test Macro-F1 (\texttt{B3}: $0.7235$; \texttt{P1}: $0.7177$ vs.\ \texttt{B2}: $0.7406$). Fig.~\ref{fig:dynamics}b confirms the cause: \texttt{P1} exhibits the largest validation-to-test Macro-F1 generalization gap across all models ($\Delta = -0.066$, dropping from $0.7833$ validation to $0.7177$ test), followed by \texttt{B1} ($\Delta = -0.054$) and \texttt{B3} ($\Delta = -0.051$). Joint end-to-end training memorizes dataset-specific demographic artifacts on validation without transferring to held-out lesions.
+    \item \textbf{Evaluation of Hypothesis H1 (\texttt{P2} achieves top Balanced Accuracy and cross-seed stability).} Adding just 2,189 parameters (6.53--6.88\,ms single-image latency and 131.93\,MB peak VRAM, virtually identical to the visual backbone), \texttt{DUG-CPF} (\texttt{P2}) achieves the highest 3-seed Balanced Accuracy ($0.7739 \pm 0.0065$, \textbf{5.6$\times$ lower standard deviation} than \texttt{B2}) and tight, dependable Malignant Mean Recall ($0.7342 \pm 0.0073$, +4.66 points over \texttt{B1} and +2.22 points over \texttt{B2} with \textbf{7.5$\times$ lower variance}). Importantly, we observe an explicit trade-off: \texttt{B2} retains a higher 3-seed mean Macro-F1 ($0.7406$ vs.\ $0.7269$), whereas \texttt{P2} completely eliminates \texttt{B2}'s malignant-sensitivity collapse across random initializations. Fig.~\ref{fig:dynamics}a directly validates the architectural necessity of asynchronous checkpointing: across all three seeds, the visual encoder peaks late ($e_v \in \{15, 16, 18\}$) whereas the low-capacity metadata MLP peaks earlier or on a completely distinct trajectory ($e_m \in \{9, 11, 18\}$).
 \end{enumerate}
 
-\begin{table}[t]
-\centering
-\caption{Main 3-seed test comparison (seeds 42, 123, 2026; $\text{mean} \pm \text{std}$) on the lesion-grouped HAM10000 test set ($N=1,485$). Bold marks the best value per column.}
-\label{tab:main}
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{lccccccc}
-\toprule
-Model & +Params & Macro-F1 & Bal. Acc. & Mal. Recall & ECE ($\downarrow$) & F1 (100\% Miss.) & Lat. (ms) \\
-\midrule
-\textbf{B1} (Image+CE) & 0 & $0.7290_{\pm.0101}$ & $0.7127_{\pm.0160}$ & $0.6876_{\pm.0086}$ & $0.1335$ & $0.7290_{\pm.0101}$ & \textbf{6.07--6.14} \\
-\textbf{B2} (Image+LAF) & 0 & $\mathbf{0.7406_{\pm.0301}}$ & $0.7713_{\pm.0367}$ & $0.7120_{\pm.0546}$ & \textbf{0.0871} & $\mathbf{0.7406_{\pm.0301}}$ & 6.34--6.74 \\
-\textbf{B3} (Concat) & 6,208 & $0.7235_{\pm.0180}$ & $0.7582_{\pm.0217}$ & $\mathbf{0.7397_{\pm.0136}}$ & $0.0920$ & $0.7132_{\pm.0193}$ & 6.14--6.34 \\
-\textbf{P1} (Gated V1) & 419,911 & $0.7177_{\pm.0043}$ & $0.7443_{\pm.0046}$ & $0.6974_{\pm.0262}$ & $0.1009$ & $0.7105_{\pm.0102}$ & 6.41--6.68 \\
-\textbf{P2} (DUG-CPF) & 2,189 & $0.7269_{\pm.0131}$ & $\mathbf{0.7739_{\pm.0065}}$ & $0.7342_{\pm.0073}$ & $0.0946$ & $0.7254_{\pm.0067}$ & 6.53--6.88 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Ablation Studies and Missing-Metadata Stress Test (\textbf{H2})}
-
-Table~\ref{tab:ablation} breaks down each design choice. In V1, replacing LA-Focal with CE (\texttt{A2}) drops Balanced Accuracy from $0.7459$ to $0.7010$ and worsens ECE to $0.1395$; removing Modality Dropout (\texttt{A1}) lowers Macro-F1 to $0.7144$. Removing the 768-d gate (\texttt{A3}) actually raises V1 test Macro-F1 to $0.7295$, confirming that the large feature gate hurt generalization. In \texttt{P2}, comparing each run's own visual-only fallback ($\mathbf{m}=\mathbf{0}$) against calibrated fusion across all three seeds shows consistent gains in Balanced Accuracy ($0.7575 \rightarrow 0.7739$, +1.64\%) and Malignant Recall ($0.7232 \rightarrow 0.7342$, +1.10\%), with the two branches peaking at different epochs (e.g., $e_v=18$ vs. $e_m=11$ for seed 42; $e_v=16$ vs. $e_m=9$ for seed 2026).
-
-\begin{table}[t]
-\centering
-\caption{Ablation studies: (top) V1 ablations at \texttt{seed=42}; (bottom) paired 3-seed \texttt{P2} comparison between its visual-only branch ($\mathbf{m}=\mathbf{0}$) and calibrated fusion.}
-\label{tab:ablation}
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{lcccc}
-\toprule
-Variant & Macro-F1 & Bal. Acc. & Mal. Recall & ECE ($\downarrow$) \\
-\midrule
-\texttt{P1} Full V1 (\texttt{s42}) & 0.7226 & 0.7459 & 0.7086 & 0.1100 \\
-\texttt{A1} (w/o Modality Dropout, \texttt{s42}) & 0.7144 & 0.7589 & 0.7070 & \textbf{0.0722} \\
-\texttt{A2} (w/o LA-Focal, CE loss, \texttt{s42}) & 0.7142 & 0.7010 & 0.6883 & 0.1395 \\
-\texttt{A3} (w/o 768-d Gate, \texttt{s42}) & \textbf{0.7295} & \textbf{0.7677} & \textbf{0.7201} & 0.0962 \\
-\midrule
-\texttt{P2} Visual-Only Fallback ($\mathbf{m}=\mathbf{0}$, 3-seed) & $0.7254_{\pm.0067}$ & $0.7575_{\pm.0086}$ & $0.7232_{\pm.0039}$ & -- \\
-\texttt{P2} Calibrated Fusion (Full, 3-seed) & $\mathbf{0.7269_{\pm.0131}}$ & $\mathbf{0.7739_{\pm.0065}}$ & $\mathbf{0.7342_{\pm.0073}}$ & $0.0946$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\textwidth]{figures/fig2_robustness_multiseed.png}
-    \caption{(a) 3-seed test metrics ($\text{mean} \pm \text{std}$). (b) Missing-metadata stress test from 0\% to 100\% synthetic dropout: \texttt{P2} changes by $-0.0015$ Macro-F1 while \texttt{B3} drops by $-0.0103$.}
-    \label{fig:robustness}
+    \includegraphics[width=\textwidth]{figures/fig6_training_dynamics}
+    \caption{Optimization dynamics and generalization across splits. (a) Asynchronous validation Macro-F1 convergence of the decoupled visual branch ($e_v \in \{15, 16, 18\}$, solid) and clinical-prior branch ($e_m \in \{9, 11, 18\}$, dashed) across all three seeds in \texttt{DUG-CPF} (\texttt{P2}). (b) Validation-to-test Macro-F1 generalization gap ($\Delta = \text{Test} - \text{Val}$, 3-seed mean): heavy joint FiLM conditioning (\texttt{P1}) incurs the worst overfitting gap ($\Delta = -0.066$).}
+    \label{fig:dynamics}
 \end{figure}
 
-Fig.~\ref{fig:robustness}b tests \textbf{H2} under 0\%, 25\%, 50\%, and 100\% metadata dropout. Naive concatenation (\texttt{B3}) drops from $0.7235$ to $0.7132$ ($-0.0103$ Macro-F1) and loses $-3.98\%$ Malignant Recall on seed 123 when metadata is removed. By contrast, \texttt{P2} changes by only $-0.0015$ on 3-seed Macro-F1 ($0.7269 \rightarrow 0.7254$) and falls back identically to its visual encoder at 100\% dropout.
+\subsection{Per-Class Diagnostic Breakdown}
 
-\subsection{Generalization Under Clinical Image Corruptions}
-
-Table~\ref{tab:corruptions} evaluates the five `seed=42` models under three synthetic test corruptions: Gaussian blur ($\sigma=1.5$), brightness/contrast shift (0.75 / 1.25), and synthetic dark hairs with corner vignetting. Every LA-Focal model outperforms \texttt{B1} by +5.5 to +9.9 Macro-F1 under blur (Malignant Recall $0.6145$--$0.6259$ vs. $0.4354$ for \texttt{B1}). Under \texttt{hair\_vignette} artifacts, \texttt{P2} holds the highest Balanced Accuracy ($0.7309$) among all five models.
+To understand how aggregate gains translate across rare pathologies and common nevi, Table~\ref{tab:perclass} presents 3-seed per-class Recall and F1 scores for all seven HAM10000 categories, complemented by the seed-42 normalized confusion matrix and recall comparison in Fig.~\ref{fig:perclass}.
 
 \begin{table}[t]
 \centering
-\caption{Test performance under synthetic clinical image corruptions (\texttt{seed=42}), reported as Macro-F1 / Balanced Accuracy.}
-\label{tab:corruptions}
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{lcccc}
+\caption{Three-seed per-class Recall (\%) and F1 (\%) across all seven diagnostic categories ($\text{mean} \pm \text{std}$, $N = 1,485$). Malignant and premalignant classes are marked with *.}
+\label{tab:perclass}
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccccc}
 \toprule
-Model (\texttt{s42}) & Clean & Blur ($\sigma=1.5$) & Illum. Shift & Hair + Vignette \\
+Model & Metric & \textit{akiec}* ($n=53$) & \textit{bcc}* ($n=77$) & \textit{bkl} ($n=166$) & \textit{df} ($n=15$) & \textit{mel}* ($n=164$) & \textit{nv} ($n=991$) & \textit{vasc} ($n=19$) \\
 \midrule
-\textbf{B1} (Image+CE) & 0.7352 / 0.7113 & 0.5462 / 0.5425 & 0.7152 / 0.6812 & 0.6912 / 0.6597 \\
-\textbf{B2} (Image+LAF) & \textbf{0.7587} / 0.7767 & 0.6268 / 0.6589 & \textbf{0.7305} / \textbf{0.7374} & \textbf{0.7043} / 0.7103 \\
-\textbf{B3} (Concat) & 0.7088 / 0.7393 & 0.5898 / 0.5960 & 0.7059 / 0.7147 & 0.7003 / 0.7046 \\
-\textbf{P1} (Gated V1) & 0.7226 / 0.7459 & \textbf{0.6450} / \textbf{0.6680} & 0.7250 / 0.7312 & 0.7005 / 0.7234 \\
-\textbf{P2} (DUG-CPF) & 0.7377 / \textbf{0.7783} & 0.6007 / 0.6388 & 0.7092 / 0.7264 & 0.6992 / \textbf{0.7309} \\
+\multirow{2}{*}{\textbf{B1}} & Rec (\%) & $71.7_{\pm3.3}$ & $\mathbf{84.0}_{\pm0.7}$ & $67.9_{\pm4.1}$ & $42.2_{\pm7.7}$ & $50.6_{\pm1.8}$ & $\mathbf{94.8}_{\pm0.2}$ & $87.7_{\pm3.0}$ \\
+                             & F1 (\%)  & $\mathbf{71.9}_{\pm3.7}$ & $80.5_{\pm1.1}$ & $72.3_{\pm2.3}$ & $47.9_{\pm6.1}$ & $55.9_{\pm1.8}$ & $\mathbf{92.5}_{\pm0.4}$ & $\mathbf{89.3}_{\pm2.4}$ \\
+\midrule
+\multirow{2}{*}{\textbf{B2}} & Rec (\%) & $77.4_{\pm5.0}$ & $81.0_{\pm5.9}$ & $\mathbf{74.3}_{\pm3.1}$ & $\mathbf{62.2}_{\pm10.2}$ & $55.3_{\pm6.3}$ & $91.5_{\pm0.3}$ & $\mathbf{98.2}_{\pm3.0}$ \\
+                             & F1 (\%)  & $69.6_{\pm2.5}$ & $\mathbf{80.6}_{\pm4.8}$ & $72.2_{\pm1.0}$ & $\mathbf{63.5}_{\pm1.7}$ & $57.1_{\pm4.3}$ & $92.3_{\pm0.5}$ & $83.0_{\pm10.4}$ \\
+\midrule
+\multirow{2}{*}{\textbf{B3}} & Rec (\%) & $\mathbf{78.6}_{\pm1.1}$ & $83.1_{\pm1.3}$ & $70.3_{\pm3.5}$ & $51.1_{\pm10.2}$ & $\mathbf{60.2}_{\pm3.4}$ & $91.0_{\pm1.0}$ & $96.5_{\pm6.1}$ \\
+                             & F1 (\%)  & $69.4_{\pm0.5}$ & $78.7_{\pm1.0}$ & $\mathbf{72.8}_{\pm1.6}$ & $48.7_{\pm7.4}$ & $\mathbf{57.8}_{\pm2.4}$ & $92.4_{\pm0.6}$ & $86.6_{\pm3.8}$ \\
+\midrule
+\multirow{2}{*}{\textbf{P1}} & Rec (\%) & $74.2_{\pm10.4}$ & $81.0_{\pm3.7}$ & $72.9_{\pm4.2}$ & $48.9_{\pm3.8}$ & $54.1_{\pm3.1}$ & $91.8_{\pm0.9}$ & $\mathbf{98.2}_{\pm3.0}$ \\
+                             & F1 (\%)  & $64.4_{\pm2.2}$ & $79.2_{\pm2.2}$ & $72.6_{\pm2.1}$ & $49.9_{\pm8.1}$ & $55.7_{\pm2.1}$ & $\mathbf{92.5}_{\pm0.6}$ & $88.2_{\pm2.4}$ \\
+\midrule
+\multirow{2}{*}{\textbf{P2}} & Rec (\%) & $78.0_{\pm3.9}$ & $83.1_{\pm2.2}$ & $70.9_{\pm1.5}$ & $\mathbf{62.2}_{\pm3.8}$ & $59.1_{\pm4.8}$ & $90.1_{\pm0.9}$ & $\mathbf{98.2}_{\pm3.0}$ \\
+                             & F1 (\%)  & $68.3_{\pm1.1}$ & $76.9_{\pm2.5}$ & $72.5_{\pm1.5}$ & $56.4_{\pm7.4}$ & $57.4_{\pm1.0}$ & $91.9_{\pm0.3}$ & $85.5_{\pm1.0}$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-\subsection{Per-Class Recall, Calibration, Gate Behavior, and Grad-CAM}
-
-Fig.~\ref{fig:perclass} compares per-class test results at `seed=42`. Over \texttt{B1}, \texttt{P2} raises recall on rare and malignant classes: \texttt{akiec} ($69.8\% \rightarrow 81.1\%$), \texttt{mel} ($50.6\% \rightarrow 56.7\%$), \texttt{df} ($46.7\% \rightarrow 66.7\%$), and \texttt{vasc} ($89.5\% \rightarrow 100.0\%$), with a 3.9\% recall drop on \texttt{nv} ($95.0\% \rightarrow 91.1\%$). Remaining errors sit mainly between similar pigmented lesions (\texttt{mel} vs. \texttt{nv}: 25.0\%, \texttt{mel} vs. \texttt{bkl}: 9.8\%).
+Three clinically important patterns emerge in Table~\ref{tab:perclass}. First, standard cross-entropy (\texttt{B1}) severely under-predicts rare categories, detecting only 42.2\% of \textit{df} and 50.6\% of \textit{mel} while concentrating recall on \textit{nv} (94.8\%). Second, \texttt{P2} (\texttt{DUG-CPF}) boosts 3-seed melanoma recall by \textbf{+8.5 percentage points} over \texttt{B1} ($50.6\% \rightarrow 59.1\%$) and by +3.8 points over \texttt{B2} ($55.3\% \rightarrow 59.1\%$), improves \textit{akiec} recall from 71.7\% to 78.0\%, elevates \textit{df} recall from 42.2\% to 62.2\% (with 2.7$\times$ lower variance than \texttt{B2}), and achieves 98.2\% recall on \textit{vasc}, at the cost of a modest 4.7-point reduction in \textit{nv} recall ($94.8\% \rightarrow 90.1\%$) and slightly lower precision on \textit{bcc} (F1 76.9\% vs.\ 80.6\% for \texttt{B2}). Third, Fig.~\ref{fig:perclass}a reveals that residual errors in \texttt{P2} remain tightly localized within clinically well-known pigmented confusion pairs: 25.0\% of true \textit{mel} cases on seed 42 are misclassified as \textit{nv} and 9.8\% as \textit{bkl}.
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\textwidth]{figures/fig3_confusion_perclass.png}
-    \caption{(a) Row-normalized test confusion matrix of \texttt{P2 (s42)}. (b) Per-class recall for \texttt{B1}, \texttt{B2}, and \texttt{P2}, showing large gains on minority and malignant (*) classes.}
+    \includegraphics[width=\textwidth]{figures/fig3_confusion_perclass}
+    \caption{Per-class test diagnostics at \texttt{seed=42}. (a) Row-normalized confusion matrix of \texttt{DUG-CPF} (\texttt{P2}). (b) Class-by-class recall comparison across \texttt{B1}, \texttt{B2}, and \texttt{P2}, demonstrating substantial sensitivity gains across malignant (*) and underrepresented lesions.}
     \label{fig:perclass}
 \end{figure}
 
+\subsection{Ablation Studies}
+
+Table~\ref{tab:ablation} dissects the contribution of each architectural and loss component across both the initial V1 framework (top, seed 42) and paired multi-seed evaluations of \texttt{DUG-CPF} (bottom, seeds 42, 123, 2026).
+
+\begin{table}[t]
+\centering
+\caption{Ablation analysis: (top) component ablations of V1 at \texttt{seed=42}; (bottom) paired 3-seed comparison within \texttt{P2} (\texttt{DUG-CPF}) isolating its visual-only branch ($\mathbf{m}=\mathbf{0}$) from calibrated fusion ($\mathbf{m}$ present).}
+\label{tab:ablation}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lccccc}
+\toprule
+Variant & Macro-F1 & Bal.\ Acc. & Mal.\ Recall & AUROC & ECE ($\downarrow$) \\
+\midrule
+\texttt{P1} Full V1 (seed 42) & 0.7226 & 0.7459 & 0.7086 & 0.9629 & 0.1100 \\
+\texttt{A1} w/o Modality Dropout (seed 42) & 0.7144 & 0.7589 & 0.7070 & 0.9620 & \textbf{0.0722} \\
+\texttt{A2} w/ Cross-Entropy Loss (seed 42) & 0.7142 & 0.7010 & 0.6883 & 0.9637 & 0.1395 \\
+\texttt{A3} w/o 768-d Gate (seed 42) & \textbf{0.7295} & \textbf{0.7677} & \textbf{0.7201} & \textbf{0.9740} & 0.0962 \\
+\midrule
+\texttt{P2} Visual-Only Branch ($\mathbf{m}=\mathbf{0}$, 3-seed) & $0.7254_{\pm.0067}$ & $0.7575_{\pm.0086}$ & $0.7232_{\pm.0039}$ & -- & $0.0953_{\pm.0100}$ \\
+\texttt{P2} Calibrated Fusion (Full, 3-seed) & $\mathbf{0.7269}_{\pm.0131}$ & $\mathbf{0.7739}_{\pm.0065}$ & $\mathbf{0.7342}_{\pm.0073}$ & 0.9573 & $\mathbf{0.0946}_{\pm.0083}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In V1, substituting cross-entropy for LA-Focal (\texttt{A2}) causes Balanced Accuracy to plummet by 4.49 percentage points ($0.7459 \rightarrow 0.7010$) and worsens ECE to $0.1395$, reaffirming the necessity of logit-adjusted training. Removing Modality Dropout (\texttt{A1}) lowers Macro-F1 to $0.7144$ and noticeably weakens zero-metadata robustness ($0.7068$ vs.\ $0.7133$ for \texttt{P1} at 100\% dropout). Most tellingly, stripping out the 768-dimensional feature gate (\texttt{A3}) raises test Macro-F1 ($0.7226 \rightarrow 0.7295$), Balanced Accuracy ($0.7459 \rightarrow 0.7677$), Malignant Recall ($0.7086 \rightarrow 0.7201$), and AUROC ($0.9629 \rightarrow 0.9740$), directly motivating the transition from V1 feature gating to V2 residual logit fusion.
+
+Within \texttt{P2} (\texttt{DUG-CPF}), comparing each run's own restored visual branch ($\mathbf{m} = \mathbf{0}$) against calibrated fusion with clinical metadata across all three seeds demonstrates consistent paired improvements: Balanced Accuracy increases from $0.7575$ to $0.7739$ (+1.64 percentage points, improving monotonically on every individual seed: $+3.16\%$ on seed 42, $+0.42\%$ on seed 123, and $+1.34\%$ on seed 2026) and Malignant Recall rises from $0.7232$ to $0.7342$ (+1.10 points, improving on every seed: $+0.61\%$, $+1.24\%$, and $+1.45\%$), while calibration error improves slightly ($0.0953 \rightarrow 0.0946$).
+
+\subsection{Missing-Metadata Stress Test (Hypothesis H2)}
+
+To evaluate inference-time resilience under incomplete clinical records, Table~\ref{tab:missing} and Fig.~\ref{fig:robustness} report 3-seed test metrics as test-set metadata attributes are randomly masked at rates of 0\%, 25\%, 50\%, and 100\%.
+
+\begin{table}[t]
+\centering
+\caption{Missing-metadata stress test across four synthetic test dropout rates (3-seed $\text{mean} \pm \text{std}$, $N = 1,485$). $\Delta_{\text{F1}}$ and $\Delta_{\text{Mal}}$ measure the change from 0\% to 100\% missing metadata.}
+\label{tab:missing}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Model & 0\% Miss.\ F1 & 25\% Miss.\ F1 & 50\% Miss.\ F1 & 100\% Miss.\ F1 & $\Delta_{\text{F1}}$ & 0\% Mal.\ Rec. & 100\% Mal.\ Rec. ($\Delta_{\text{Mal}}$) \\
+\midrule
+\textbf{B1} (Image+CE) & $0.7290_{\pm.0101}$ & $0.7290_{\pm.0101}$ & $0.7290_{\pm.0101}$ & $0.7290_{\pm.0101}$ & $0.0000$ & $0.6876_{\pm.0086}$ & $0.6876_{\pm.0086}$ ($0.0000$) \\
+\textbf{B2} (Image+LAF) & $0.7406_{\pm.0301}$ & $0.7406_{\pm.0301}$ & $0.7406_{\pm.0301}$ & $0.7406_{\pm.0301}$ & $0.0000$ & $0.7120_{\pm.0546}$ & $0.7120_{\pm.0546}$ ($0.0000$) \\
+\textbf{B3} (Concat) & $0.7235_{\pm.0180}$ & $0.7225_{\pm.0185}$ & $0.7215_{\pm.0182}$ & $0.7132_{\pm.0193}$ & $-0.0103$ & $0.7397_{\pm.0136}$ & $0.7169_{\pm.0148}$ ($-0.0228$) \\
+\textbf{P1} (Gated V1) & $0.7177_{\pm.0043}$ & $0.7186_{\pm.0045}$ & $0.7165_{\pm.0062}$ & $0.7105_{\pm.0102}$ & $-0.0072$ & $0.6974_{\pm.0262}$ & $0.6885_{\pm.0127}$ ($-0.0089$) \\
+\textbf{P2} (\textbf{DUG-CPF}) & $0.7269_{\pm.0131}$ & $0.7301_{\pm.0145}$ & $0.7287_{\pm.0145}$ & $0.7254_{\pm.0067}$ & $\mathbf{-0.0015}$ & $0.7342_{\pm.0073}$ & $0.7232_{\pm.0039}$ ($-0.0110$) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Naive concatenation (\texttt{B3}) suffers substantial sensitivity degradation when tabular records disappear: 3-seed Macro-F1 declines by $-0.0103$ ($0.7235 \rightarrow 0.7132$) and Malignant Mean Recall drops by $-2.28$ percentage points ($0.7397 \rightarrow 0.7169$), with seed 123 dropping sharply by \textbf{-4.59 percentage points} ($0.7468 \rightarrow 0.7009$, Macro-F1 $0.7181 \rightarrow 0.6999$). \texttt{DUG-CPF} (\texttt{P2}), by contrast, varies by only $-0.0015$ in 3-seed Macro-F1 ($0.7269 \rightarrow 0.7254$)---even showing slight noise-regularization gains at 25\% dropout ($0.7301$)---and converges smoothly to its calibrated visual encoder ($g = 0.0000$ verified across all test batches) when metadata is completely absent, empirically confirming \textbf{Hypothesis H2} and Proposition~\ref{prop:fallback}.
+
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\textwidth]{figures/fig4_gate_calibration_corruptions.png}
-    \caption{(a) Gate activation vs. visual entropy $u(x)$ for \texttt{P2 (s42)}. (b) 10-bin calibration curves on test predictions. (c) Macro-F1 across four clinical image-noise conditions.}
+    \includegraphics[width=\textwidth]{figures/fig2_robustness_multiseed}
+    \caption{Multi-seed stability and missing-metadata stress test. (a) Three-seed test metrics ($\text{mean} \pm \text{std}$): \texttt{P2} achieves the top Balanced Accuracy with tightly bounded variance across seeds. (b) Macro-F1 trajectory from 0\% to 100\% synthetic metadata dropout: \texttt{B3} drops by $-0.0103$, whereas \texttt{P2} changes by only $-0.0015$ and matches its visual encoder identically at 100\%.}
+    \label{fig:robustness}
+\end{figure}
+
+\subsection{Generalization Under Clinical Image Corruptions}
+
+To test robustness beyond clean dermoscopy captures, Table~\ref{tab:corruptions} evaluates all five architectures (seed 42 checkpoints) across three deterministic imaging perturbations: optical defocus blur (Gaussian $\sigma = 1.5$), illumination shift (brightness factor $0.75$ and contrast factor $1.25$), and synthetic occlusion combining dark dermoscopic hair curves with peripheral corner vignetting.
+
+\begin{table}[t]
+\centering
+\caption{Generalization under synthetic clinical image corruptions (\texttt{seed=42}), reporting Macro-F1 / Balanced Accuracy / Malignant Recall / ECE ($\downarrow$).}
+\label{tab:corruptions}
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Model (seed 42) & Clean & Gaussian Blur ($\sigma=1.5$) & Illumination Shift & Hair + Vignette \\
+\midrule
+\textbf{B1} (Image+CE)   & 0.7352 / 0.7113 / 0.6785 / 0.1384 & 0.5462 / 0.5425 / 0.4354 / 0.1938 & 0.7152 / 0.6812 / 0.6143 / 0.1498 & 0.6912 / 0.6597 / 0.6195 / 0.1439 \\
+\textbf{B2} (Image+LAF)  & \textbf{0.7587} / 0.7767 / \textbf{0.7299} / \textbf{0.0908} & 0.6268 / 0.6589 / 0.6240 / \textbf{0.1304} & \textbf{0.7305} / \textbf{0.7374} / 0.6954 / 0.1059 & \textbf{0.7043} / 0.7103 / 0.6660 / 0.1111 \\
+\textbf{B3} (Concat)     & 0.7088 / 0.7393 / 0.7239 / 0.1058 & 0.5898 / 0.5960 / 0.5731 / 0.1521 & 0.7059 / 0.7147 / \textbf{0.7329} / \textbf{0.0993} & 0.7003 / 0.7046 / 0.6792 / 0.1116 \\
+\textbf{P1} (Gated V1)   & 0.7226 / 0.7459 / 0.7086 / 0.1100 & \textbf{0.6450} / \textbf{0.6680} / \textbf{0.6259} / 0.1392 & 0.7250 / 0.7312 / 0.7035 / 0.1087 & 0.7005 / 0.7234 / \textbf{0.6982} / \textbf{0.1071} \\
+\textbf{P2} (\textbf{DUG-CPF}) & 0.7377 / \textbf{0.7783} / 0.7258 / 0.1017 & 0.6007 / 0.6388 / 0.6145 / 0.1375 & 0.7092 / 0.7264 / 0.7016 / 0.1174 & 0.6992 / \textbf{0.7309} / 0.6861 / 0.1146 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Every long-tail LA-Focal architecture substantially outperforms standard cross-entropy (\texttt{B1}) under optical blur: while \texttt{B1} collapses to $0.5462$ Macro-F1 and $0.4354$ Malignant Recall under $\sigma = 1.5$ blur, \texttt{B2}, \texttt{P1}, and \texttt{P2} retain $0.6007$--$0.6450$ Macro-F1 and $0.6145$--$0.6259$ Malignant Recall (+17.9 to +19.1 percentage points in malignant sensitivity). Under clinically realistic hair and vignetting occlusion, multimodal priors consistently preserve minority-class sensitivity over visual baselines: \texttt{P2} achieves the highest Balanced Accuracy ($0.7309$, +7.12 points over \texttt{B1} and +2.06 points over \texttt{B2}), while \texttt{B3} loses substantial ground under blur ($0.5898$ Macro-F1). Note also an informative negative finding: under heavy Gaussian blur, \texttt{P1} unexpectedly achieves the highest blurred Macro-F1 ($0.6450$), likely because its joint Modality Dropout and intermediate visual regularization smoothed spatial high-frequency dependence compared with decoupled single-branch features.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_gate_calibration_corruptions}
+    \caption{Gate behavior, probability calibration, and corruption robustness (\texttt{seed=42}). (a) Effective gate $\alpha \cdot g$ versus normalized visual entropy $u(x)$ in \texttt{P2 (seed=42)}. (b) Ten-bin test reliability curves: LA-Focal models closely track the ideal diagonal compared with overconfident cross-entropy (\texttt{B1}). (c) Macro-F1 across four clinical image corruption regimes.}
     \label{fig:gate_cal}
 \end{figure}
 
-Fig.~\ref{fig:gate_cal} also exposes a limitation of the validation gate fit. While seed `2026` learned a steep entropy weight ($w_u = 14.525, b = -3.114$), seed `42` converged to $w_u = 3.996, \mathbf{w}_m = [1.82, 1.81, 2.20], b = -0.491, \alpha = 0.730$, which kept $\alpha \cdot g \approx 0.73$ whenever metadata was present ($r=0.05$ with $u(x)$ in Fig.~\ref{fig:gate_cal}a) and dropped to $0.00$ only when metadata was completely absent. On `s42`, \texttt{P2}'s improvement therefore comes mainly from decoupled training, independent branch selection, and $\alpha \approx 0.73$ shrinkage rather than sample-level entropy routing.
+\subsection{Calibration, Gate Parameter Behavior, and Grad-CAM Error Analysis}
 
-Fig.~\ref{fig:gradcam} shows Grad-CAM~\cite{selvaraju2017gradcam} maps on the last ConvNeXt stage of \texttt{P2 (s42)}. On \texttt{ISIC\_0025891} (65y female, lower extremity), both \texttt{B1} and \texttt{P2}'s visual-only branch predicted \texttt{nv}, while the clinical prior ($u=0.35, g=0.73$) shifted the prediction to \texttt{mel} with attention focused on the pigmented center. On \texttt{ISIC\_0029515} (\texttt{bcc}, 80y male, face) and \texttt{ISIC\_0026549} (\texttt{akiec}, 75y male, chest), \texttt{P2} succeeds where \texttt{B1} fails. The failure row shows typical edge cases: \texttt{ISIC\_0033717} (\texttt{mel} called \texttt{nv} at $u=0.01$) is a confident visual mistake that the prior cannot override; \texttt{ISIC\_0024962} (\texttt{mel} called \texttt{bkl}) has immersion-gel bubbles across the lesion; and \texttt{ISIC\_0032497} (\texttt{bcc} called \texttt{bkl}) has diffuse borders.
+\subsubsection{Calibration and Gate Regimes Across Seeds.}
+Fig.~\ref{fig:gate_cal}b contrasts 10-bin test reliability curves across all five models. Cross-entropy (\texttt{B1}) exhibits systematic overconfidence across every probability bin above 0.4, whereas LA-Focal training pulls confidence substantially closer to empirical accuracy (\texttt{B2} ECE $= 0.0908$ and \texttt{P2} ECE $= 0.1017$ on seed 42 vs.\ $0.1384$ for \texttt{B1}).
+
+Inspecting the six learned validation gate parameters $\phi = \{w_u, \mathbf{w}_m, b, \tilde{\alpha}\}$ across all three seeds reveals an instructive behavioral dichotomy:
+\begin{itemize}
+    \item \textbf{Seed 42 and Seed 123 (Saturated presence routing):} Seed 42 converged to $w_u = 3.9961$, $\mathbf{w}_m = [1.8154, 1.8090, 2.1981]$, $b = -0.4914$, $\alpha = 0.7301$ (test gate mean $0.7244$); seed 123 converged to $w_u = 3.9791$, $\mathbf{w}_m = [2.0096, 2.0095, 2.0855]$, $b = -0.2905$, $\alpha = 0.7820$ (test gate mean $0.7776$). Because $\mathbf{w}_m^{\top}\mathbf{m} + b > 5.0$ whenever all three attributes are present, $\sigma(\cdot) \approx 0.99$, pinning $\alpha \cdot g \approx \alpha$ almost uniformly regardless of $u(x)$ ($r = 0.05$ correlation in Fig.~\ref{fig:gate_cal}a), dropping cleanly to $0.00$ only when metadata is wholly absent.
+    \item \textbf{Seed 2026 (True entropy-selective routing):} Seed 2026 learned a sharp uncertainty slope $w_u = 14.5250$ with negative demographic weights $\mathbf{w}_m = [-0.8130, -0.8129, 2.4730]$, $b = -3.1136$, and $\alpha = 0.7368$ (test gate mean $0.2245$), selectively activating the clinical prior primarily on high-entropy images and attaining the highest seed-2026 Malignant Recall ($0.7421$).
+\end{itemize}
+This diagnostic shows honestly that on seeds 42 and 123, \texttt{P2}'s empirical benefit derives primarily from decoupled training, independent branch early stopping ($e_v \neq e_m$), and global scalar shrinkage ($\alpha \approx 0.73$--$0.78$) rather than fine-grained per-sample entropy routing, pointing directly to constraining $\mathbf{w}_m$ in future work.
+
+\subsubsection{Qualitative Grad-CAM Inspection.}
+Fig.~\ref{fig:gradcam} examines Grad-CAM~\cite{selvaraju2017gradcam} activations over the final stage of \texttt{P2 (seed=42)}'s visual backbone across six test lesions. Three representative successes verify clinically meaningful attribution:
+\begin{enumerate}
+    \item \textbf{Melanoma rescued by clinical prior (\texttt{ISIC\_0025891}):} A pigmented lesion on the lower extremity of a 65-year-old female yields moderate visual entropy ($u = 0.3516$) under \texttt{P2}'s visual branch, which predicts benign \textit{nv} (matching \texttt{B1}'s error). Incorporating the clinical prior at effective gate $0.7292$ shifts the fused prediction to \textit{mel} (confidence $0.5920$), with Grad-CAM concentrating cleanly on the central atypical pigment network.
+    \item \textbf{Rare basal cell carcinoma and actinic keratosis (\texttt{ISIC\_0029515}, \texttt{ISIC\_0026549}):} On \texttt{ISIC\_0029515} (\textit{bcc}, 80-year-old male, face), \texttt{B1} misclassifies the lesion as \textit{mel} whereas \texttt{P2} predicts \textit{bcc} ($0.8503$, $u = 0.2757$). On \texttt{ISIC\_0026549} (\textit{akiec}, 75-year-old male, chest), \texttt{B1} misses the malignancy as \textit{nv} whereas \texttt{P2} correctly identifies \textit{akiec} ($0.6499$, $u = 0.5330$).
+\end{enumerate}
+
+Conversely, the bottom row of Fig.~\ref{fig:gradcam} documents three instructive failure modes:
+\begin{enumerate}
+    \item \textbf{Visual overconfidence (\texttt{ISIC\_0033717}):} A true \textit{mel} (60-year-old female, lower extremity) produces a near-zero visual entropy ($u = 0.0062$), causing \texttt{P2} to classify it as \textit{nv} at $0.9971$ confidence; no conservative residual prior can override a visual logit gap of that magnitude.
+    \item \textbf{Immersion-gel artifact distraction (\texttt{ISIC\_0024962}):} A true \textit{mel} (35-year-old male, back) surrounded by bright dermoscopic gel bubbles is misclassified by \texttt{P2} as \textit{bkl} ($0.9985$ confidence, $u = 0.0061$), as high-contrast circular bubble reflections mimic seborrheic keratosis milia-like cysts.
+    \item \textbf{Diffuse morphological ambiguity (\texttt{ISIC\_0032497}):} A true \textit{bcc} (70-year-old female, lower extremity) with poorly demarcated borders yields high visual uncertainty ($u = 0.5702$) and is confused with \textit{bkl} at low confidence ($0.5329$).
+\end{enumerate}
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\textwidth]{figures/fig5_gradcam_error_analysis.png}
-    \caption{Grad-CAM error analysis on the test set for \texttt{P2 (s42)}. Top: malignant successes (including \texttt{ISIC\_0025891}, corrected from \texttt{nv} to \texttt{mel} via clinical metadata). Bottom: failures illustrating visual overconfidence ($u=0.01$) and gel-bubble artifacts.}
+    \includegraphics[width=\textwidth]{figures/fig5_gradcam_error_analysis}
+    \caption{Grad-CAM saliency error analysis on the held-out test set for \texttt{DUG-CPF} (\texttt{P2, seed=42}). Top row: three malignant successes, highlighted by \texttt{ISIC\_0025891} where clinical metadata corrects a visual \textit{nv} misclassification to \textit{mel}. Bottom row: representative failures showing visual overconfidence ($u = 0.0062$), dermoscopic gel-bubble artifacts (\texttt{ISIC\_0024962}), and diffuse lesion borders (\texttt{ISIC\_0032497}).}
     \label{fig:gradcam}
 \end{figure}
 
-\section{Limitations and Ethical Considerations}
+% ======================================================================
+\section{Discussion, Limitations, and Ethical Considerations}
+% ======================================================================
 
-\begin{itemize}
-    \item \textbf{Skin-tone bias.} HAM10000 comes from Austrian and Australian clinics with mostly lighter skin phototypes; performance on darker skin tones requires testing on external cohorts such as Fitzpatrick17k~\cite{groh2021fitzpatrick}.
-    \item \textbf{Single dataset and weak metadata.} Although splits are strictly lesion-grouped and tested under synthetic noise, all images share HAM10000's collection distribution. Also, three coarse fields yield low standalone accuracy (\texttt{val\_meta\_f1} $= 0.05$--$0.08$), capping the gain available from metadata alone.
-    \item \textbf{Accuracy--stability trade-off.} Image-only \texttt{B2} reaches a higher 3-seed mean Macro-F1 ($0.7406$ vs. $0.7269$), whereas \texttt{P2} gives higher Balanced Accuracy ($0.7739$), tighter variance across seeds, and better hair/vignette Balanced Accuracy. Gate saturation on `s42` also suggests constraining $\mathbf{w}_m$ in future work.
-    \item \textbf{Clinical use.} Because missed melanoma (\texttt{mel} predicted as \texttt{nv}) carries high risk, such models are suitable only as screening decision-support tools under clinician oversight.
-\end{itemize}
+Rigorous interpretation requires distinguishing what our experiments establish from what remains unproven:
 
-\section{Conclusion}
+\subsubsection{Skin-Tone Representation and External Validity.}
+HAM10000 images originate predominantly from clinical archives in Vienna, Austria and Queensland, Australia, skewing heavily toward lighter Fitzpatrick I--III skin phototypes~\cite{tschandl2018ham10000}. Although strict lesion grouping prevents intra-dataset leakage and synthetic corruptions probe visual stability, evaluating cross-population generalization requires external validation on diverse phototype cohorts such as Fitzpatrick17k~\cite{groh2021fitzpatrick} and Diverse Dermatology Images~\cite{daneshjou2022disparities}.
 
-Across 18 controlled runs on a lesion-grouped HAM10000 split, Logit-Adjusted Focal Loss substantially improves minority-class recall and calibration, while naive or heavily parameterized end-to-end multimodal fusion degrades test Macro-F1. By decoupling visual and clinical-prior training, keeping separate best-epoch weights per branch, and calibrating a 6-parameter validation gate, \texttt{DUG-CPF} (\texttt{P2}) adds only 2,189 parameters while achieving the highest 3-seed Balanced Accuracy ($0.7739 \pm 0.0065$), steady Malignant Recall ($0.7342 \pm 0.0073$), exact fallback under 100\% missing metadata, and strong Balanced Accuracy under hair and vignette artifacts.
+\subsubsection{Single-Cohort Scope and Tabular Information Ceiling.}
+All models are trained and evaluated on one curated benchmark with only three coarse demographic fields (\texttt{age}, \texttt{sex}, \texttt{localization}). As confirmed during training (Fig.~\ref{fig:dynamics}a), the standalone clinical-prior MLP achieves validation Macro-F1 of only $0.0499$--$0.0836$, demonstrating that patient age and body site alone carry weak class-discriminative power across seven fine-grained classes and serve strictly as weak Bayesian priors rather than primary diagnostic features. Incorporating richer clinical history (e.g., lesion diameter, evolution rate, personal or family melanoma history~\cite{rotemberg2021isic2020}) could expand the ceiling of residual logit gating.
 
-\paragraph{Disclosure of AI Assistance.} Following course academic integrity policy, AI assistance (Gemini) was used to polish English wording, format LaTeX tables, and refactor utility code. All model implementations, Kaggle and local GPU runs, reported numbers, statistical checks, and references were verified directly against recorded outputs by the author.
+\subsubsection{Mean Macro-F1 versus Worst-Seed Stability Trade-off.}
+As shown in Table~\ref{tab:main}, \texttt{B2} (\texttt{ImageOnly + LA-Focal}) obtains a higher 3-seed mean Macro-F1 ($0.7406$ vs.\ $0.7269$), driven by strong performance on seeds 42 and 123, while suffering a severe drop on seed 2026 ($0.7058$ Macro-F1, $0.6506$ Malignant Recall). Conversely, \texttt{P2} trades 1.37 points of mean Macro-F1 for the top Balanced Accuracy ($0.7739$), 5.6$\times$--7.5$\times$ tighter seed variance, and guaranteed metadata fallback. Whether this stability advantage generalizes to larger vision backbones (e.g., ConvNeXt-Base or Vision Transformers) remains untested here due to single-GPU compute constraints.
+
+\subsubsection{Gate Weight Saturation.}
+As analyzed in Section~5.6, unconstrained $\mathbf{w}_m$ magnitudes allowed the gate on seeds 42 and 123 to saturate near $1.0$ whenever all metadata fields were present. Bounding $\|\mathbf{w}_m\|$ or adding entropy-alignment regularization during Stage~2 calibration represents an immediate architectural refinement.
+
+\subsubsection{Clinical Safety and Deployment Governance.}
+Deep dermoscopic classifiers remain vulnerable to confident false negatives (such as \texttt{ISIC\_0033717} classified as benign \textit{nv} at $0.9971$ confidence) and imaging artifacts. Because missing a melanoma carries severe clinical harm, systems such as \texttt{DUG-CPF} must be deployed strictly as clinician-supervised triage aids rather than autonomous diagnostic instruments.
+
+% ======================================================================
+\section{Conclusion and Future Work}
+% ======================================================================
+
+Across 18 controlled experiments on a verified, lesion-grouped HAM10000 benchmark, this study systematically dissected how class imbalance, multi-view leakage, multimodal interference, and incomplete patient metadata affect dermoscopic skin lesion classification. We demonstrated that pairing prior logit adjustment with focal modulation produces large gains in Balanced Accuracy (+5.86 percentage points) and calibration (ECE $0.1335 \rightarrow 0.0871$), while explaining empirically why conventional joint multimodal architectures (\texttt{B3} concatenation and \texttt{P1} 419,911-parameter gated FiLM) degrade test Macro-F1 through early backbone perturbation and validation-to-test overfitting.
+
+To resolve these failures, we proposed \textbf{Decoupled Uncertainty-Gated Clinical Prior Fusion (\texttt{DUG-CPF})}, adding just 2,189 parameters (0.008\% overhead) via decoupled branch losses, asynchronous branch checkpointing, and a 6-parameter validation gate with exact zero-metadata fallback. Across three random seeds, \texttt{DUG-CPF} achieved the highest Balanced Accuracy ($0.7739 \pm 0.0065$, 5.6$\times$ lower variance than image-only long-tail training), reliable Malignant Recall ($0.7342 \pm 0.0073$, 7.5$\times$ lower variance), virtually invariant performance under 100\% missing metadata ($0.7254 \pm 0.0067$ Macro-F1), and leading Balanced Accuracy under synthetic hair and vignette corruptions ($0.7309$). Future work will constrain demographic gate weights to guarantee uniform entropy sensitivity across seeds, combine temperature scaling with logit adjustment, and validate \texttt{DUG-CPF} on external skin-phototype cohorts~\cite{groh2021fitzpatrick,daneshjou2022disparities}.
+
+\subsubsection*{Disclosure of AI Assistance.}
+In compliance with CO3133 course academic integrity policies, generative AI assistance (Gemini) was utilized during manuscript preparation for English academic phrasing, LaTeX table formatting, and utility code refactoring. All experimental architectures, training executions on Kaggle and local GPUs, numerical metrics, statistical aggregations, Grad-CAM case audits, and bibliographic references were independently executed and verified directly by the authors against recorded run artifacts.
 
 \bibliographystyle{splncs04}
 \bibliography{references}

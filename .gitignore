@@ -31,6 +31,7 @@ runs/
 docs/
 paper/OVERLEAF_GUIDE.md
 paper/*.zip
+paper/figures/*.jpg
 scripts/pack_kaggle_bundle.py
 *.pt
 *.pth

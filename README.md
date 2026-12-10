@@ -168,6 +168,7 @@ python scripts/run_experiments.py --summarize-only
 python scripts/eval_corruptions.py
 python scripts/generate_arch_diagram.py
 python scripts/generate_paper_figures.py
+python scripts/generate_dynamics_figure.py
 ```
 
 | Artifact | Contents |
@@ -189,7 +190,7 @@ python scripts/generate_paper_figures.py
 ├── notebooks/
 │   └── kaggle_run_ham10000.ipynb   # Resumable Kaggle GPU runner
 ├── paper/
-│   ├── figures/                    # 300-DPI paper figures (fig0..fig5)
+│   ├── figures/                    # 300-DPI paper figures (fig0..fig6)
 │   ├── main.tex                    # Springer LNCS manuscript
 │   └── references.bib
 ├── reports/                        # EDA, split check, 18-run summaries, corruption & Grad-CAM logs
