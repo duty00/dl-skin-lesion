@@ -16,8 +16,9 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+*.gitkeep
 
-# Raw HAM10000 Dataset (excluded for size & CC-BY-NC 4.0 redistribution terms; keep data/processed/splits.csv)
+# Raw HAM10000 Dataset (excluded for size & CC-BY-NC 4.0 terms; keep data/processed/splits.csv)
 data/HAM10000_*
 data/*.jpg
 data/*.jpeg
@@ -25,9 +26,12 @@ data/*.png
 data/*.csv
 !data/processed/splits.csv
 
-# Heavy Binary Checkpoints & Archives (>100 MB; tracked via external release/Kaggle instructions)
-runs/**/*.pt
-runs/**/*.pth
+# Local Run Artifacts, Heavy Checkpoints, Internal Drafts & Packaging Helpers
+runs/
+docs/
+paper/OVERLEAF_GUIDE.md
+paper/*.zip
+scripts/pack_kaggle_bundle.py
 *.pt
 *.pth
 *.ckpt
