@@ -1,45 +1,129 @@
-# Decoupled Uncertainty-Gated Clinical Prior Fusion for Imbalanced Skin Lesion Classification
+<div align="center">
 
-[![Python](https://img.shields.io/badge/Python-3.11.9-3776ab.svg)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.6.0%2Bcu124-ee4c2c.svg)](https://pytorch.org/)
-[![timm](https://img.shields.io/badge/timm-1.0.31-orange.svg)](https://github.com/huggingface/pytorch-image-models)
-[![Dataset](https://img.shields.io/badge/Dataset-HAM10000-2ca02c.svg)](https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/DBW86T)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+# 🔬 HAM10000 Skin Lesion Classification
 
-> **Paper:** [`paper/main.tex`](paper/main.tex) (Springer LNCS) · **Repository:** [`github.com/duty00/dl-skin-lesion`](https://github.com/duty00/dl-skin-lesion)
+### Decoupled Uncertainty-Gated Clinical Prior Fusion on Imbalanced Dermoscopy
 
-[Overview](#overview) | [Architecture](#architecture) | [Experiments](#experiment-matrix) | [Results](#results) | [Setup & Reproduction](#setup--reproduction) | [Paper & Citation](#checkpoints-attribution--citation)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](#quickstart)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2Bcu124-EE4C2C?logo=pytorch&logoColor=white)](#models--architecture)
+[![timm](https://img.shields.io/badge/timm-1.0.31-FF8C00)](#models--architecture)
+[![Experiments](https://img.shields.io/badge/runs-18%20%2F%203%20seeds-2EA44F)](#results)
+[![Best Bal. Acc](https://img.shields.io/badge/best%20bal.%20acc-0.7739-7C3AED)](#results)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F1C40F.svg)](LICENSE)
 
----
+*Course Research Project · Faculty of Computer Science & Engineering · HCMUT*
 
-## Overview
+</div>
 
-This repository provides a leakage-free, reproducible PyTorch study on 7-class dermatoscopic skin lesion classification (`akiec`, `bcc`, `bkl`, `df`, `mel`, `nv`, `vasc`) with patient clinical metadata (`age`, `sex`, `localization`) on **HAM10000** (`10,015` images across `7,470` unique lesions).
+> **TL;DR** — Reproducible PyTorch benchmark across **18 controlled runs** for 7-class skin lesion diagnosis on **HAM10000** (`10,015` images, `7,470` lesions) under a strict lesion-grouped split. Replacing cross-entropy with **Logit-Adjusted Focal Loss (`B2`)** boosts Balanced Accuracy by `+5.86%`, while joint end-to-end FiLM gating (`P1`, `+419,911` params) hurts test Macro-F1. Our **Decoupled Uncertainty-Gated Clinical Prior Fusion (`P2: DUG-CPF`, `+2,189` params)** reaches the best 3-seed **Balanced Accuracy (`0.7739 ± 0.0065`)**, steady **Malignant Recall (`0.7342 ± 0.0073`)**, and holds `0.7254 ± 0.0067` Macro-F1 even when 100% of patient metadata is dropped.
 
-Working directly with HAM10000 highlights two common pitfalls in dermatology benchmarks: `26.18%` of unique lesions (`1,956 / 7,470`, up to `6` photographs per lesion) have multiple images, and benign nevi (`nv`) outnumber dermatofibroma (`df`) by `58.3x` at the image level (`74.01x` by lesion). To prevent evaluation leakage, all runs use a strict lesion-grouped `70 / 15 / 15` split and train-only metadata scaling.
+## Links
 
-Replacing standard cross-entropy with a **Logit-Adjusted Focal Loss** (`B2`) lifts Balanced Accuracy by `+5.86%` and cuts Expected Calibration Error (`0.1335 -> 0.0871`), though with high variance across random seeds. Our initial end-to-end gated FiLM fusion model (`P1`, `+419,911` params) perturbed pretrained `ConvNeXt-Tiny` features and lowered test Macro-F1 below `B2`. To avoid hurting the visual backbone, we designed **Decoupled Uncertainty-Gated Clinical Prior Fusion (`P2: DUG-CPF`, `+2,189` params)**, which separates visual and metadata training, keeps independent best-validation checkpoints per branch, and fits a 6-parameter validation gate that falls back identically to the visual branch when metadata is absent.
+| Resource | Link |
+|---|---|
+| Kaggle Runner Notebook | [notebooks/kaggle_run_ham10000.ipynb](notebooks/kaggle_run_ham10000.ipynb) |
+| Research Paper (Springer LNCS) | [paper/main.tex](paper/main.tex) |
+| Aggregated Results Tables | [reports/summary_tables.md](reports/summary_tables.md) |
 
----
+## Course Information
 
-## Architecture
+| Item | Details |
+|---|---|
+| Course | Deep Learning and Applications — Project Assignment (Deep Learning Bootcamp) |
+| Course Code | CO3133 |
+| Semester / Academic Year | Semester I, 2026–2027 |
+| Institution | Faculty of Computer Science & Engineering, HCMUT |
+
+### Project Objectives
+
+1. Audit HAM10000 (`10,015` dermoscopic images + clinical metadata) for class skew, missing attributes, and multi-image lesion duplication.
+2. Enforce a leakage-free `70 / 15 / 15` lesion-grouped split and train-only metadata scaling across all baselines, ablations, and proposed models.
+3. Diagnose why joint multimodal fusion degrades generalization on `5,230` training lesions and design a decoupled uncertainty-gated alternative (`P2`).
+4. Evaluate generalization across three random seeds, `0%–100%` missing-metadata stress tests, synthetic clinical image corruptions, and Grad-CAM error analysis.
+
+### Author
+
+| Name | Student ID | Email |
+|---|---:|---|
+| Duong Le Nhat Duy | 2352171 | duy.tht2012@gmail.com |
+
+## Highlights
+
+| | |
+|---|---|
+| 📦 **Audited dataset** | Verified all `10,015` RGB images (`600×450`) and `7,470` unique lesions with `0` missing files and `0` conflicting labels; `58.3x` image-level (`74.01x` lesion-level) class skew. |
+| 🛡️ **Leakage-free splits** | `26.18%` of lesions (`1,956 / 7,470`) have 2–6 photographs; grouped stratified splitting guarantees `0` `lesion_id` or `image_id` overlap across `train`, `val`, and `test`. |
+| 🧪 **Disciplined evaluation** | Metadata statistics, `LA-Focal` class priors, early stopping, and `P2`'s 6-parameter gate are fit/calibrated strictly on `train`/`val`; `test` (`1,485` images) stays locked until evaluation. |
+| 🧠 **Fair multi-seed comparison** | All 8 configurations (`B1–B3`, `P1`, `A1–A3`, `P2`) share `convnext_tiny`, identical augmentations, optimizer, effective batch size `32`, and 3 seeds (`42, 123, 2026`) for main models. |
+| 🔎 **Interpretable & stress-tested** | Evaluated under `0%–100%` missing metadata, synthetic blur/lighting/hair-vignette noise, 15-bin calibration error (ECE), and `ConvNeXt` Grad-CAM overlays. |
+| ✅ **Reproducible** | Modular `src/` package, resumable orchestrator (`run_experiments.py`), unit tests (`verify_pipeline.py`), Kaggle notebook, and complete report logs. |
+
+## Results
+
+Evaluated on the held-out `1,485`-image lesion-grouped test set across **three random seeds** (`42`, `123`, `2026`, reported as `mean ± std`):
+
+| Model | Loss | Added Params | Macro-F1 | Balanced Acc. | Malignant Recall | ECE ($\downarrow$) | F1 @ 100% Missing Meta | T4 Latency |
+|---|---|--:|--:|--:|--:|--:|--:|--:|
+| **B1** (`ImageOnlyNet`) | CE | `0` | `0.7290 ± 0.0101` | `0.7127 ± 0.0160` | `0.6876 ± 0.0086` | `0.1335` | `0.7290 ± 0.0101` | `6.07–6.14 ms` |
+| **B2** (`ImageOnlyNet`) | LA-Focal | `0` | **`0.7406 ± 0.0301`** | `0.7713 ± 0.0367` | `0.7120 ± 0.0546` | **`0.0871`** | **`0.7406 ± 0.0301`** | `6.34–6.74 ms` |
+| **B3** (`NaiveConcatFusionNet`) | LA-Focal | `+6,208` | `0.7235 ± 0.0180` | `0.7582 ± 0.0217` | **`0.7397 ± 0.0136`** | `0.0920` | `0.7132 ± 0.0193` | `6.14–6.34 ms` |
+| **P1** (`ReliabilityGatedFusionNet`, V1) | LA-Focal | `+419,911` | `0.7177 ± 0.0043` | `0.7443 ± 0.0046` | `0.6974 ± 0.0262` | `0.1009` | `0.7105 ± 0.0102` | `6.41–6.68 ms` |
+| **P2** (`DecoupledUncertaintyGatedNet`, V2) | LA-Focal | **`+2,189`** | `0.7269 ± 0.0131` | **`0.7739 ± 0.0065`** | `0.7342 ± 0.0073` | `0.0946` | `0.7254 ± 0.0067` | `6.53–6.88 ms` |
+
+- **Main trade-off:** Image-only `B2` gets the highest 3-seed average Macro-F1 (`0.7406`), but fluctuates heavily across seeds (`seed=2026` drops to `0.7058` Macro-F1 and `0.6506` Malignant Recall). `P2` reaches the best Balanced Accuracy (`0.7739 ± 0.0065`, `5.6x` lower std than `B2`), steady Malignant Recall (`0.7342 ± 0.0073`, `7.5x` lower std than `B2`), and loses only `-0.0015` Macro-F1 at `100%` missing metadata (vs. `-0.0103` for `B3`).
+- **Clinical image corruptions (`seed=42`, Macro-F1 / Balanced Acc.):**
+
+| Model | Clean | Blur (`sigma=1.5`) | Illum. Shift | Hair + Vignette |
+|---|--:|--:|--:|--:|
+| **B1** (`Image + CE`) | `0.7352 / 0.7113` | `0.5462 / 0.5425` | `0.7152 / 0.6812` | `0.6912 / 0.6597` |
+| **B2** (`Image + LA-Focal`) | **`0.7587`** / `0.7767` | `0.6268 / 0.6589` | **`0.7305 / 0.7374`** | **`0.7043`** / `0.7103` |
+| **B3** (`Naive Concat`) | `0.7088 / 0.7393` | `0.5898 / 0.5960` | `0.7059 / 0.7147` | `0.7003 / 0.7046` |
+| **P1** (`Gated FiLM V1`) | `0.7226 / 0.7459` | **`0.6450 / 0.6680`** | `0.7250 / 0.7312` | `0.7005 / 0.7234` |
+| **P2** (`Decoupled UGF`) | `0.7377` / **`0.7783`** | `0.6007 / 0.6388` | `0.7092 / 0.7264` | `0.6992` / **`0.7309`** |
+
+- **Grad-CAM rescue:** On ambiguous melanoma `ISIC_0025891` (female, 65y, lower extremity), both `B1` and `P2`'s visual-only branch predicted `nv`, whereas `P2`'s gated clinical prior recovered `mel`.
+
+<p align="center">
+  <img src="paper/figures/fig2_robustness_multiseed.png" alt="3-Seed Comparison and Missing Metadata Stress Test" width="49%" />
+  <img src="paper/figures/fig3_confusion_perclass.png" alt="Confusion Matrix and Per-Class Recall" width="49%" />
+</p>
+<p align="center">
+  <img src="paper/figures/fig5_gradcam_error_analysis.png" alt="Grad-CAM Error Analysis" width="85%" />
+</p>
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    A[HAM10000<br/>10,015 imgs · 7,470 lesions] --> B[Audit integrity<br/>0 missing · 0 label conflicts]
+    B --> C[Group by lesion_id<br/>26.18% multi-view lesions]
+    C --> D[Train / Val / Test<br/>7,027 / 1,503 / 1,485]
+    D --> E[Fit metadata scaler<br/>on train split only]
+    E --> F[B1-B3 · P1 · A1-A3 · P2<br/>18 runs on ConvNeXt-Tiny]
+    F --> G[Select best ckpt & fit<br/>6-param gate on val]
+    G --> H[Locked test eval<br/>0-100% missing meta]
+    H --> I[Corruptions · Calibration<br/>Grad-CAM · LNCS Paper]
+```
+
+| Split | Images | Unique Lesions | Purpose |
+|---|--:|--:|---|
+| Train (`70.0%`) | 7,027 | 5,230 | Fit metadata encoders, class priors, and model weights |
+| Validation (`15.0%`) | 1,503 | 1,120 | Early stopping, independent `e_v`/`e_m` selection, and 6-param gate calibration |
+| Test (`14.8%`) | 1,485 | 1,120 | Final held-out evaluation, missing-metadata sweep, and corruption tests |
+
+Inputs use the `224×224` RGB dermoscopic image and three screening attributes (`age`, `sex`, `localization`). Post-hoc workflow metadata (`dx_type`) is excluded from features.
+
+## Models & Architecture
 
 ![Architecture Comparison P1 vs P2](paper/figures/fig0_architecture.png)
 
-In **`P2` (`DecoupledUncertaintyGatedNet`)**:
-1. **Decoupled Dual Branches:** A `ConvNeXt-Tiny` visual branch (`z_vis`) and a regularized 2-layer clinical prior MLP (`z_meta`, width `32`, dropout `0.4`, Modality Dropout `p=0.3`) optimize independent Logit-Adjusted Focal losses (`L_vis + 0.5 * L_meta`) with separate best-epoch selection (`e_v` vs. `e_m`).
-2. **Uncertainty-Gated Residual Fusion:** Six scalar gate parameters (`w_u`, `w_mask[3]`, `bias`, `raw_alpha`) are calibrated solely on validation logits to scale `z_meta` using normalized visual entropy `u(x)` and metadata availability `m in {0,1}^3`. When all metadata is missing (`m = 0`), `z_fused == z_vis` holds identically (`max_diff = 0.00e+00`).
+- **V1 Diagnosis (`P1`):** Adding a 768-d FiLM gate (`+419,911` params) on `5,230` lesions perturbed pretrained `ConvNeXt-Tiny` representations, saturated near `g ≈ 0.51`, and increased validation-to-test overfitting.
+- **V2 Solution (`P2: Decoupled UGF`):** Separates the visual encoder (`z_vis`) and regularized 2-layer metadata MLP (`z_meta`, Modality Dropout `p=0.3`, `+2,189` params) under decoupled `LA-Focal` losses (`L_vis + 0.5 * L_meta`), keeps independent best checkpoints (`e_v`, `e_m`), and calibrates 6 scalar gate parameters on validation logits so `z_fused == z_vis` whenever metadata is absent (`m = 0`).
 
----
-
-## Experiment Matrix
-
-All 18 runs use ImageNet-pretrained `convnext_tiny` at `224x224` resolution, AdamW (`lr=1e-4`, `weight_decay=1e-2`), 2-epoch linear warmup + cosine decay, effective batch size `32`, AMP FP16, and early stopping (`patience=6`) on validation Macro-F1.
-
-| ID | Config | Architecture | Loss | ModDrop (`p`) | Gate | Added Params | Seeds Run |
-| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- |
-| **B1** | [`configs/b1_convnext_ce.yaml`](configs/b1_convnext_ce.yaml) | `ImageOnlyNet` | Cross-Entropy | `0.0` | No | `0` (`27.83M`) | `42, 123, 2026` |
-| **B2** | [`configs/b2_convnext_la_focal.yaml`](configs/b2_convnext_la_focal.yaml) | `ImageOnlyNet` | LA-Focal | `0.0` | No | `0` (`27.83M`) | `42, 123, 2026` |
+| ID | Config | Architecture | Loss | ModDrop | Gate | +Params | Seeds |
+|---|---|---|---|--:|---|--:|---|
+| **B1** | [`configs/b1_convnext_ce.yaml`](configs/b1_convnext_ce.yaml) | `ImageOnlyNet` | Cross-Entropy | `0.0` | No | `0` | `42, 123, 2026` |
+| **B2** | [`configs/b2_convnext_la_focal.yaml`](configs/b2_convnext_la_focal.yaml) | `ImageOnlyNet` | LA-Focal | `0.0` | No | `0` | `42, 123, 2026` |
 | **B3** | [`configs/b3_naive_concat.yaml`](configs/b3_naive_concat.yaml) | `NaiveConcatFusionNet` | LA-Focal | `0.0` | No | `+6,208` | `42, 123, 2026` |
 | **P1** | [`configs/p1_proposed_rgf.yaml`](configs/p1_proposed_rgf.yaml) | `ReliabilityGatedFusionNet` | LA-Focal | `0.3` | `768-d` | `+419,911` | `42, 123, 2026` |
 | **A1** | [`configs/a1_no_moddrop.yaml`](configs/a1_no_moddrop.yaml) | `ReliabilityGatedFusionNet` | LA-Focal | `0.0` | `768-d` | `+419,911` | `42` |
@@ -47,158 +131,99 @@ All 18 runs use ImageNet-pretrained `convnext_tiny` at `224x224` resolution, Ada
 | **A3** | [`configs/a3_no_gate.yaml`](configs/a3_no_gate.yaml) | `ReliabilityGatedFusionNet` | LA-Focal | `0.3` | Off | `+111,175` | `42` |
 | **P2** | [`configs/p2_dug_cpf.yaml`](configs/p2_dug_cpf.yaml) | `DecoupledUncertaintyGatedNet` | LA-Focal | `0.3` | `6-param` | **`+2,189`** | `42, 123, 2026` |
 
----
+## Quickstart
 
-## Results
+### Local Windows / Linux
 
-### Main 3-Seed Test Comparison (`N = 1,485` Lesion-Grouped Test Images, `mean ± std`)
+Download `HAM10000_metadata.csv`, `HAM10000_images_part_1.zip`, and `HAM10000_images_part_2.zip` from [Kaggle](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000) or [Harvard Dataverse](https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/DBW86T) and extract into `data/`. Tested with Python `3.11.9`, PyTorch `2.6.0+cu124`, and `timm 1.0.31`:
 
-| Model | Macro-F1 | Balanced Acc. | Malignant Recall | ECE ($\downarrow$) | F1 @ 100% Missing Meta | T4 Latency (`bs=1`) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **B1** (`Image + CE`) | `0.7290 ± 0.0101` | `0.7127 ± 0.0160` | `0.6876 ± 0.0086` | `0.1335` | `0.7290 ± 0.0101` | `6.07–6.14 ms` |
-| **B2** (`Image + LA-Focal`) | **`0.7406 ± 0.0301`** | `0.7713 ± 0.0367` | `0.7120 ± 0.0546` | **`0.0871`** | **`0.7406 ± 0.0301`** | `6.34–6.74 ms` |
-| **B3** (`Naive Concat`) | `0.7235 ± 0.0180` | `0.7582 ± 0.0217` | **`0.7397 ± 0.0136`** | `0.0920` | `0.7132 ± 0.0193` | `6.14–6.34 ms` |
-| **P1** (`Gated FiLM V1`) | `0.7177 ± 0.0043` | `0.7443 ± 0.0046` | `0.6974 ± 0.0262` | `0.1009` | `0.7105 ± 0.0102` | `6.41–6.68 ms` |
-| **P2** (`Decoupled UGF, Ours`) | `0.7269 ± 0.0131` | **`0.7739 ± 0.0065`** | `0.7342 ± 0.0073` | `0.0946` | `0.7254 ± 0.0067` | `6.53–6.88 ms` |
+```powershell
+git clone https://github.com/duty00/dl-skin-lesion.git
+cd dl-skin-lesion
 
-### Clinical Image-Corruption Generalization (`seed=42`, Macro-F1 / Balanced Acc.)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt
 
-| Model | Clean | Blur (`sigma=1.5`) | Illum. Shift | Hair + Vignette |
-| :--- | :---: | :---: | :---: | :---: |
-| **B1** (`Image + CE`) | `0.7352 / 0.7113` | `0.5462 / 0.5425` | `0.7152 / 0.6812` | `0.6912 / 0.6597` |
-| **B2** (`Image + LA-Focal`) | **`0.7587`** / `0.7767` | `0.6268 / 0.6589` | **`0.7305 / 0.7374`** | **`0.7043`** / `0.7103` |
-| **B3** (`Naive Concat`) | `0.7088 / 0.7393` | `0.5898 / 0.5960` | `0.7059 / 0.7147` | `0.7003 / 0.7046` |
-| **P1** (`Gated FiLM V1`) | `0.7226 / 0.7459` | **`0.6450 / 0.6680`** | `0.7250 / 0.7312` | `0.7005 / 0.7234` |
-| **P2** (`Decoupled UGF`) | `0.7377` / **`0.7783`** | `0.6007 / 0.6388` | `0.7092 / 0.7264` | `0.6992` / **`0.7309`** |
+# Step 1 & 2: Audit data and verify lesion-grouped splits
+python scripts/inspect_ham10000.py --data-dir data --out reports/eda_summary.json
+python scripts/create_splits.py --data-dir data --out-csv data/processed/splits.csv --report reports/split_summary.json --seed 42
 
-**Key Observations:**
-- Image-only `B2` attains the highest 3-seed average Macro-F1 (`0.7406`), but varies sharply across seeds (`seed=2026` drops to `0.7058` Macro-F1 and `0.6506` Malignant Recall).
-- `P2` reaches the highest Balanced Accuracy (`0.7739 ± 0.0065`, `5.6x` lower std than `B2`), tightest Malignant Recall (`0.7342 ± 0.0073`, `7.5x` lower std than `B2`), the highest Balanced Accuracy under synthetic `hair_vignette` noise (`0.7309`), and minimal degradation when all metadata is removed (`-0.0015` vs. `-0.0103` for `B3`).
-- On ambiguous melanoma `ISIC_0025891` (female, 65y, lower extremity), both `B1` and `P2`'s visual-only branch predicted `nv`, whereas `P2`'s gated clinical prior recovered `mel`.
+# Step 3: Train & evaluate (example on 4 GB VRAM; use --suite main/multiseed/v2 for full sweeps)
+python src/train.py --config configs/p2_dug_cpf.yaml --seed 42 --batch-size 16 --grad-accum-steps 2
+python src/evaluate.py --run-dir runs/p2_dug_cpf_s42 --split test --missing-meta-rates 0.0 0.25 0.5 1.0 --measure-efficiency
+```
 
-<p align="center">
-  <img src="paper/figures/fig2_robustness_multiseed.png" alt="3-Seed Comparison and Missing Metadata Stress Test" width="100%"/>
-</p>
-<p align="center">
-  <img src="paper/figures/fig3_confusion_perclass.png" alt="Confusion Matrix and Per-Class Recall" width="100%"/>
-</p>
-<p align="center">
-  <img src="paper/figures/fig5_gradcam_error_analysis.png" alt="Grad-CAM Error Analysis" width="100%"/>
-</p>
+### Kaggle GPU (`T4 x2` / `P100`)
 
----
+1. Open [`notebooks/kaggle_run_ham10000.ipynb`](notebooks/kaggle_run_ham10000.ipynb) on Kaggle and attach `kmader/skin-cancer-mnist-ham10000`.
+2. Enable **GPU**, **Internet ON**, and **Persistence: Files only**.
+3. Run Cells 1–6 (resumable via `scripts/run_experiments.py` — completed checkpoints and metric JSONs are skipped automatically).
+
+## Verification & Artifacts
+
+```powershell
+# Unit checks (all 5 architectures, CE & LA-Focal losses, AMP backward, exact 0%-meta fallback)
+python scripts/verify_pipeline.py
+
+# Recompute all 18-run summary tables from saved runs/
+python scripts/run_experiments.py --summarize-only
+
+# Evaluate synthetic corruptions & regenerate paper figures (requires seed-42 best.pt)
+python scripts/eval_corruptions.py
+python scripts/generate_arch_diagram.py
+python scripts/generate_paper_figures.py
+```
+
+| Artifact | Contents |
+|---|---|
+| [`reports/eda_summary.json`](reports/eda_summary.json) | Image-CSV alignment, class skew, missing metadata counts |
+| [`reports/split_summary.json`](reports/split_summary.json) | Train/val/test counts and `leakage_check: PASSED` |
+| [`reports/summary_main.csv`](reports/summary_main.csv) | Test metrics, params, T4 latency, and VRAM across all 18 runs |
+| [`reports/summary_missing_meta.csv`](reports/summary_missing_meta.csv) | `0% / 25% / 50% / 100%` missing-metadata stress-test scores |
+| [`reports/summary_multiseed.csv`](reports/summary_multiseed.csv) | 3-seed `mean ± std` across `B1–B3`, `P1`, and `P2` |
+| [`reports/corruption_summary.csv`](reports/corruption_summary.csv) | Clean, blur, illumination-shift, and hair+vignette scores |
+| [`reports/gradcam_cases.json`](reports/gradcam_cases.json) | Selected test Grad-CAM success/failure case records |
 
 ## Repository Structure
 
 ```text
-.
 ├── configs/                        # Experiment YAML configs (B1-B3, P1, A1-A3, P2)
 ├── data/
 │   └── processed/splits.csv        # Fixed lesion-grouped 70/15/15 split (seed=42)
 ├── notebooks/
-│   └── kaggle_run_ham10000.ipynb   # Resumable Kaggle GPU runner (T4 x2 / P100)
+│   └── kaggle_run_ham10000.ipynb   # Resumable Kaggle GPU runner
 ├── paper/
 │   ├── figures/                    # 300-DPI paper figures (fig0..fig5)
 │   ├── main.tex                    # Springer LNCS manuscript
 │   └── references.bib
-├── reports/                        # EDA, split audit, 18-run CSV/MD summaries, corruption & Grad-CAM JSON
-├── scripts/
-│   ├── inspect_ham10000.py         # Dataset integrity & imbalance audit
-│   ├── create_splits.py            # Lesion-grouped stratified split generator
-│   ├── verify_pipeline.py          # Unit tests for models, losses, AMP, and zero-meta fallback
-│   ├── run_experiments.py          # Resumable orchestrator & table aggregator
-│   ├── eval_corruptions.py         # Blur / illumination / hair+vignette evaluation
-│   ├── generate_arch_diagram.py    # Generates paper/figures/fig0_architecture.png
-│   └── generate_paper_figures.py   # Generates paper/figures/fig1..fig5.png
-├── src/
-│   ├── __init__.py
-│   ├── dataset.py                  # Train-only MetadataProcessor, transforms, HAM10000Dataset
-│   ├── losses.py                   # CE, Weighted CE, LogitAdjustedFocalLoss
-│   ├── models.py                   # ImageOnly, NaiveConcat, ReliabilityGated, DecoupledUncertaintyGated
-│   ├── metrics.py                  # Macro-F1, BalAcc, MalRecall, AUROC, ECE, latency/VRAM
-│   ├── utils.py                    # Seeding, class counts, checkpoint loading
-│   ├── train.py                    # AMP training loop + decoupled branch & val-gate calibration
-│   └── evaluate.py                 # Standardized val/test eval & missing-metadata sweep
+├── reports/                        # EDA, split check, 18-run summaries, corruption & Grad-CAM logs
+├── scripts/                        # Audit, split, verification, orchestrator, corruptions, figures
+├── src/                            # Dataset, losses, models, metrics, utils, train, evaluate
 ├── .gitignore
 ├── LICENSE
 ├── README.md
 └── requirements.txt
 ```
 
----
+Raw HAM10000 images, `.venv/`, binary checkpoints (`runs/*/best.pt`, ~106 MB each), and per-run logs are excluded from Git via `.gitignore` and reproduced locally or on Kaggle when running the pipeline.
 
-## Setup & Reproduction
+## Limitations & Responsible Use
 
-### 1. Download Dataset
-Raw HAM10000 images are excluded from Git due to repository size limits and the **CC-BY-NC 4.0** license. Download `HAM10000_metadata.csv`, `HAM10000_images_part_1.zip`, and `HAM10000_images_part_2.zip` from [Kaggle](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000) or [Harvard Dataverse](https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/DBW86T) and extract into `data/`:
+- **Skin-tone bias:** HAM10000 originates mainly from Austrian and Australian clinics with lighter skin phototypes; generalization to darker skin tones requires external benchmarks such as Fitzpatrick17k.
+- **Single-cohort scope & weak metadata:** Only three coarse fields (`age`, `sex`, `localization`) are available (`val_meta_f1 = 0.05–0.08` alone), capping metadata upside compared with richer clinical histories.
+- **Trade-off & gate saturation:** Image-only `B2` has higher 3-seed mean Macro-F1 (`0.7406` vs. `0.7269`), whereas `P2` achieves higher Balanced Accuracy, much lower cross-seed variance, and stronger hair/vignette Balanced Accuracy; `P2`'s gate also saturated near `0.73` on `seed=42`.
+- **Decision-support only:** Models can still miss melanoma (`ISIC_0033717`, `ISIC_0024962`) and are strictly research/decision-support prototypes, not standalone clinical diagnostics.
 
-```text
-data/
-├── HAM10000_metadata.csv
-├── HAM10000_images_part_1/*.jpg
-├── HAM10000_images_part_2/*.jpg
-└── processed/splits.csv          # Already tracked in repo
-```
+## References & Credits
 
-### 2. Install Environment
-Verified on **Python 3.11.9**, **PyTorch 2.6.0+cu124**, **timm 1.0.31**, and **RTX 2050 4 GB**:
-
-```powershell
-git clone https://github.com/duty00/dl-skin-lesion.git
-cd dl-skin-lesion
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-pip install -r requirements.txt
-```
-
-### 3. Run Pipeline End-to-End
-
-```bash
-# Step 1 & 2: Inspect data integrity and verify lesion-grouped splits
-python scripts/inspect_ham10000.py --data-dir data --out reports/eda_summary.json
-python scripts/create_splits.py --data-dir data --out-csv data/processed/splits.csv --report reports/split_summary.json --seed 42
-
-# Step 3: Fast unit check (all 5 architectures, losses, AMP backward, and 0%-metadata fallback)
-python scripts/verify_pipeline.py
-
-# Step 4: Run experiment suites (resumable; skips completed checkpoints/metrics)
-python scripts/run_experiments.py --suite main --batch-size 32 --grad-accum-steps 1
-python scripts/run_experiments.py --suite multiseed --batch-size 32 --grad-accum-steps 1
-python scripts/run_experiments.py --suite v2 --batch-size 32 --grad-accum-steps 1
-
-# Or train & evaluate a single run on a 4 GB GPU:
-python src/train.py --config configs/p2_dug_cpf.yaml --seed 42 --batch-size 16 --grad-accum-steps 2
-python src/evaluate.py --run-dir runs/p2_dug_cpf_s42 --split test --missing-meta-rates 0.0 0.25 0.5 1.0 --measure-efficiency
-
-# Step 5: Evaluate clinical image corruptions and regenerate all paper figures (requires seed-42 best.pt)
-python scripts/eval_corruptions.py
-python scripts/generate_arch_diagram.py
-python scripts/generate_paper_figures.py
-```
-
-For multi-run training on Kaggle GPU (`T4 x2` or `P100`), use [`notebooks/kaggle_run_ham10000.ipynb`](notebooks/kaggle_run_ham10000.ipynb) with Kaggle's hosted `kmader/skin-cancer-mnist-ham10000` dataset.
+1. Tschandl et al. (2018), *The HAM10000 dataset*. [DOI](https://doi.org/10.1038/sdata.2018.161) (CC-BY-NC 4.0)
+2. Liu et al. (2022), *A ConvNet for the 2020s* (`ConvNeXt-Tiny` via [`timm`](https://github.com/huggingface/pytorch-image-models), Apache-2.0)
+3. Menon et al. (2021), *Long-Tail Learning via Logit Adjustment* (ICLR 2021) · Lin et al. (2017), *Focal Loss* (ICCV 2017)
+4. Selvaraju et al. (2017), *Grad-CAM* (via [`pytorch-grad-cam`](https://github.com/jacobgil/pytorch-grad-cam), MIT)
+5. Original codebase licensed under the [MIT License](LICENSE).
 
 ---
 
-## Checkpoints, Attribution & Citation
-
-- **Checkpoints:** Binary weights (`runs/*/best.pt`, ~106 MB each) and raw per-run logs stay local via `.gitignore`; all aggregated metrics, missing-metadata sweeps, corruption tables, and Grad-CAM case records are stored in `reports/`.
-- **Attribution:**
-
-| Component | Source / License | Usage |
-| :--- | :--- | :--- |
-| Original training, fusion, orchestration & analysis code | **Author ([MIT License](LICENSE))** | `src/`, `scripts/`, `configs/`, `notebooks/`, `paper/` |
-| `ConvNeXt-Tiny` & ImageNet weights | [`timm`](https://github.com/huggingface/pytorch-image-models) (Apache-2.0) | Visual encoder in `src/models.py` |
-| Grad-CAM saliency maps | [`pytorch-grad-cam`](https://github.com/jacobgil/pytorch-grad-cam) (MIT) | Qualitative analysis in `scripts/generate_paper_figures.py` |
-| HAM10000 dataset | Tschandl et al., *Scientific Data* 2018 (CC-BY-NC 4.0) | External benchmark (not redistributed) |
-
-```bibtex
-@misc{duy2026ham10000dugcpf,
-  title  = {Decoupled Uncertainty-Gated Clinical Prior Fusion for Imbalanced Skin Lesion Classification},
-  author = {Nhat Duy},
-  year   = {2026},
-  note   = {CO3133 Deep Learning and Applications Project, GitHub: https://github.com/duty00/dl-skin-lesion}
-}
-```
+<div align="center"><sub>Built for CO3133 Deep Learning and Applications. Reproduce the splits, verify the logs, and inspect failure cases before relying on any predictions.</sub></div>
